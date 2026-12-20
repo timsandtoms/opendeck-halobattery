@@ -1,0 +1,63 @@
+:root {
+  --bg: #1e2329;
+  --field: #171b20;
+  --panel: #262d34;
+  --line: #38424c;
+  --text: #e6ebf0;
+  --muted: #94a1ae;
+  --accent: #58b4ea;
+  --warn: #f0b35a;
+  --radius: 5px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 13px/1.45 system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+main { padding: 12px 14px 20px; }
+
+.block { margin: 0 0 18px; }
+label, .label { display: block; margin: 0 0 5px; font-weight: 600; color: var(--text); }
+.hint { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.hint:empty { display: none; }
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+code { background: var(--field); padding: 0 4px; border-radius: 3px; word-break: break-all; }
+
+input[type="text"], select {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+}
+input.mono { font-size: 12px; }
+input::placeholder { color: #66727e; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var(--accent); }
+
+.row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.row.between { justify-content: space-between; margin-top: 0; margin-bottom: 6px; }
+.row.between label { margin: 0; }
+
+.link {
+  padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer;
+}
+.link:hover:not(:disabled) { text-decoration: underline; }
+
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-weight: 400; }
+.check input { margin-top: 3px; }
+
+.note-box {
+  margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--radius);
+  background: var(--panel); color: var(--text);
+}
+.note-box p { margin: 0; }
+.note-box p + p { margin-top: 6px; }
+
+details.block > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+details.block[open] > summary { margin-bottom: 8px; }

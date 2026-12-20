@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenDeck HaloBattery</title>
+  <link rel="stylesheet" href="battery.css">
+</head>
+<body>
+<main>
+
+  <!-- Which device this button shows -->
+  <section class="block">
+    <div class="row between">
+      <label for="device">Device</label>
+      <button type="button" id="refresh" class="link">Refresh list</button>
+    </div>
+    <select id="device"></select>
+    <label class="check"><input type="checkbox" id="show-name"> <span>Show the device&#8217;s name on the button</span></label>
+  </section>
+
+  <!-- What the plugin found: setup help, or a short tip -->
+  <div id="message" class="note-box" hidden></div>
+  <p id="tip" class="hint">Press the button on your deck to refresh it at once.</p>
+
+  <!-- Only needed for the portable version of HaloBattery -->
+  <details class="block" id="advanced">
+    <summary>Advanced</summary>
+    <label for="status-path">HaloBattery folder</label>
+    <input type="text" id="status-path" class="mono" placeholder="%APPDATA%\HaloBattery" spellcheck="false">
+    <p class="hint">Only needed for the portable version of HaloBattery: enter the folder that holds
+      <code>HaloBattery.exe</code>. Leave it empty for a normal install.</p>
+    <p class="hint">Reading: <code id="path"></code></p>
+  </details>
+
+</main>
+<script src="battery.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "SDKVersion": 2,
+  "Name": "OpenDeck HaloBattery",
+  "Version": "1.0.0",
+  "Author": "timsandtoms",
+  "Description": "Show the battery level of your mouse, keyboard, headset or controller on a button, using the readings from HaloBattery.",
+  "Category": "OpenDeck HaloBattery",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePathWin": "bin/opendeck-halobattery-x86_64-pc-windows-msvc.exe",
+  "CodePaths": {
+    "x86_64-pc-windows-msvc": "bin/opendeck-halobattery-x86_64-pc-windows-msvc.exe"
+  },
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Actions": [
+    {
+      "Name": "Device Battery",
+      "UUID": "com.github.timsandtoms.opendeck-halobattery.battery",
+      "Icon": "imgs/action",
+      "Tooltip": "Show a device's battery level from HaloBattery. Press to refresh.",
+      "PropertyInspectorPath": "ui/battery.html",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": true
+        }
+      ]
+    }
+  ]
+}

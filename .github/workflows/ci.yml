@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # HaloBattery only runs on Windows, so the plugin is only built and tested there.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Unit tests
+        working-directory: rust
+        run: cargo test --locked
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check (settings page and scripts)
+        run: |
+          for f in $(find com.github.timsandtoms.opendeck-halobattery.sdPlugin scripts -name '*.js'); do
+            node --check "$f"
+          done
+      - name: Manifest is valid JSON
+        run: node -e 'JSON.parse(require("fs").readFileSync("com.github.timsandtoms.opendeck-halobattery.sdPlugin/manifest.json","utf8"))'
