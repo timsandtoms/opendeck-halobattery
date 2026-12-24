@@ -13,42 +13,55 @@
   <!-- What the plugin found: setup help -->
   <div id="message" class="note-box" hidden></div>
 
+  <!-- "fields" puts its parts side by side when there is room. A "wide" part gets a row of its own. -->
+
   <!-- Which devices this button shows -->
   <section class="block">
-    <div class="row between">
-      <label for="device-mode">Show</label>
-      <button type="button" id="refresh" class="link">Refresh list</button>
+    <div class="fields">
+      <div>
+        <div class="row between">
+          <label for="device-mode">Show</label>
+          <button type="button" id="refresh" class="link">Refresh list</button>
+        </div>
+        <select id="device-mode" data-setting="deviceMode">
+          <option value="one">One device</option>
+          <option value="several">Several devices</option>
+          <option value="all">All devices</option>
+        </select>
+      </div>
+      <div id="device-field">
+        <label for="device">Device</label>
+        <select id="device"></select>
+      </div>
+      <div id="device-list" class="wide"></div>
     </div>
-    <select id="device-mode" data-setting="deviceMode">
-      <option value="one">One device</option>
-      <option value="several">Several devices</option>
-      <option value="all">All devices</option>
-    </select>
-    <select id="device" class="gap" aria-label="Device"></select>
-    <div id="device-list" class="gap"></div>
     <p class="hint">Type in a box to change the name shown on this button.</p>
   </section>
 
   <section class="block" id="multi">
-    <label for="show">Which device to show</label>
-    <select id="show" data-setting="show">
-      <option value="cycle">Each one in turn</option>
-      <option value="lowest">The lowest percentage</option>
-      <option value="soonest">The least time left</option>
-      <option value="manual">The same one until I press the button</option>
-    </select>
-
-    <label for="press" class="gap">When I press the button</label>
-    <select id="press" data-setting="press">
-      <option value="next">Go to the next device</option>
-      <option value="lowest">Go to the lowest percentage</option>
-      <option value="soonest">Go to the least time left</option>
-      <option value="refresh">Only refresh</option>
-    </select>
-
-    <div id="seconds-row" class="line gap">
-      <label for="seconds" id="seconds-label"></label>
-      <input type="number" id="seconds" data-setting="seconds" min="2" max="3600">
+    <div class="fields">
+      <div>
+        <label for="show">Which device to show</label>
+        <select id="show" data-setting="show">
+          <option value="cycle">Each one in turn</option>
+          <option value="lowest">The lowest percentage</option>
+          <option value="soonest">The least time left</option>
+          <option value="manual">The same one until I press the button</option>
+        </select>
+      </div>
+      <div>
+        <label for="press">When I press the button</label>
+        <select id="press" data-setting="press">
+          <option value="next">Go to the next device</option>
+          <option value="lowest">Go to the lowest percentage</option>
+          <option value="soonest">Go to the least time left</option>
+          <option value="refresh">Only refresh</option>
+        </select>
+      </div>
+      <div id="seconds-row">
+        <label for="seconds" id="seconds-label"></label>
+        <input type="number" id="seconds" data-setting="seconds" min="2" max="3600">
+      </div>
     </div>
     <label class="check"><input type="checkbox" data-setting="skipOffline"> <span>Skip devices that are switched off</span></label>
     <p class="hint" id="time-hint">HaloBattery estimates the time left once it has watched a device for a while. Devices without an
@@ -57,104 +70,172 @@
 
   <details class="block">
     <summary>Text</summary>
-    <label for="center-text">In the center</label>
-    <select id="center-text" data-setting="centerText">
-      <option value="percent">Percentage with % (42%)</option>
-      <option value="number">Percentage without % (42)</option>
-      <option value="time">Estimated time left (5h)</option>
-      <option value="none">Nothing</option>
-    </select>
-    <div class="line gap">
-      <label for="number-size">Size</label>
-      <label class="check inline"><input type="checkbox" data-auto="numberSize"> <span>Automatic</span></label>
-      <input type="range" id="number-size" data-setting="numberSize" min="12" max="70" data-start="36">
-      <output data-for="numberSize"></output>
+    <div class="fields">
+      <div>
+        <label for="center-text">In the center</label>
+        <select id="center-text" data-setting="centerText">
+          <option value="percent">Percentage with % (42%)</option>
+          <option value="number">Percentage without % (42)</option>
+          <option value="time">Estimated time left (5h)</option>
+          <option value="none">Nothing</option>
+        </select>
+      </div>
+      <div class="line wide" data-center>
+        <label for="number-size">Center size</label>
+        <label class="check inline"><input type="checkbox" data-auto="numberSize"> <span>Automatic</span></label>
+        <input type="range" id="number-size" data-setting="numberSize" min="12" max="70" data-start="36">
+        <output data-for="numberSize"></output>
+      </div>
     </div>
 
-    <label class="check"><input type="checkbox" data-setting="showName"> <span>Show the device&#8217;s name</span></label>
-    <div id="name-options">
-      <label for="name-position" class="gap">Name position</label>
-      <select id="name-position" data-setting="namePosition">
-        <option value="below">Below the ring</option>
-        <option value="inside">Inside the ring</option>
-      </select>
-      <div class="line gap">
-        <label for="name-size">Size</label>
+    <label class="check gap"><input type="checkbox" data-setting="showName"> <span>Show the device&#8217;s name</span></label>
+    <div id="name-options" class="fields gap">
+      <div>
+        <label for="name-position">Name position</label>
+        <select id="name-position" data-setting="namePosition">
+          <option value="below">Below the ring</option>
+          <option value="inside">Inside the ring</option>
+        </select>
+      </div>
+      <div id="name-overlap">
+        <label for="name-behind">Behind the name</label>
+        <select id="name-behind">
+          <option value="keep">Keep it clear</option>
+          <option value="fill">Fill it too, with the name on top</option>
+        </select>
+      </div>
+      <div class="line wide">
+        <label for="name-size">Name size</label>
         <label class="check inline"><input type="checkbox" data-auto="nameSize"> <span>Automatic</span></label>
         <input type="range" id="name-size" data-setting="nameSize" min="8" max="36" data-start="18">
         <output data-for="nameSize"></output>
       </div>
-      <p class="hint">Automatic makes long names smaller before cutting them off.</p>
+      <p class="hint wide">Automatic makes long names smaller before cutting them off.</p>
     </div>
   </details>
 
   <details class="block">
     <summary>Colors</summary>
-    <label for="preset">Preset</label>
-    <select id="preset"></select>
 
-    <label for="color-mode" class="gap">Ring color</label>
-    <select id="color-mode" data-setting="colorMode">
-      <option value="status">White, with warnings when low</option>
-      <option value="single">One color</option>
-      <option value="level">Changes with the battery level</option>
-    </select>
-    <div data-mode="single">
-      <div class="line"><label for="color">Color</label><input type="color" id="color" data-setting="color"></div>
-      <label class="check"><input type="checkbox" data-setting="warnLow"> <span>Still turn amber and red when the battery is low</span></label>
-    </div>
-    <div data-mode="level">
-      <div class="line"><label for="color-full">Full</label><input type="color" id="color-full" data-setting="colorFull"></div>
-      <div class="line"><label for="color-half">Half</label><input type="color" id="color-half" data-setting="colorHalf"></div>
-      <div class="line"><label for="color-empty">Empty</label><input type="color" id="color-empty" data-setting="colorEmpty"></div>
-      <label class="check"><input type="checkbox" data-setting="gradient"> <span>Blend the colors along the ring</span></label>
+    <!-- For a button with more than one device -->
+    <div id="color-target-field" class="fields separate">
+      <div>
+        <label for="color-target">Colors for</label>
+        <select id="color-target"></select>
+      </div>
+      <label class="check wide" id="own-colors-field"><input type="checkbox" id="own-colors"> <span>Use different colors for this device</span></label>
     </div>
 
-    <p class="label gap">Match the ring&#8217;s current color</p>
-    <label class="check"><input type="checkbox" data-setting="colorNumber"> <span>Center text</span></label>
-    <label class="check"><input type="checkbox" data-setting="colorName"> <span>Device name</span></label>
+    <div id="color-options">
+      <div class="fields">
+        <div>
+          <label for="preset">Preset</label>
+          <select id="preset"></select>
+        </div>
+        <div>
+          <label for="color-mode">Ring color</label>
+          <select id="color-mode" data-setting="colorMode">
+            <option value="status">White, with warnings when low</option>
+            <option value="single">One color</option>
+            <option value="level">Changes with the battery level</option>
+          </select>
+        </div>
+        <div class="line" data-mode="single"><label for="color">Color</label><input type="color" id="color" data-setting="color"></div>
+      </div>
+      <label class="check" data-mode="single"><input type="checkbox" data-setting="warnLow"> <span>Still turn amber and red when the battery is low</span></label>
 
-    <p class="label gap">Other colors</p>
-    <div class="line"><label for="number-color">Center text</label><input type="color" id="number-color" data-setting="numberColor"></div>
-    <div class="line"><label for="name-color">Device name</label><input type="color" id="name-color" data-setting="nameColor"></div>
-    <div class="line"><label for="track-color">Empty part of the ring</label><input type="color" id="track-color" data-setting="trackColor"></div>
-    <div class="line"><label for="background-color">Background</label><input type="color" id="background-color" data-setting="backgroundColor"></div>
+      <div data-mode="level">
+        <div class="fields gap">
+          <div>
+            <label for="level-steps">Between levels</label>
+            <select id="level-steps">
+              <option value="blend">Blend from one color to the next</option>
+              <option value="steps">Keep each color until the next level</option>
+            </select>
+          </div>
+          <div>
+            <label for="level-spacing">Percentages</label>
+            <select id="level-spacing" data-setting="levelSpacing">
+              <option value="even">Evenly spaced</option>
+              <option value="exact">Choose them myself</option>
+            </select>
+          </div>
+        </div>
+        <div id="levels" class="fields gap"></div>
+        <button type="button" id="level-add" class="button gap">Add a level</button>
+        <p class="hint" id="level-hint"></p>
+        <label class="check"><input type="checkbox" data-setting="gradient"> <span>Show the colors along the ring</span></label>
+        <div id="flash-options">
+          <div class="line gap">
+            <label for="flash-seconds">Seconds per flash</label>
+            <input type="range" id="flash-seconds" data-setting="flashSeconds" min="0.5" max="5" step="0.1">
+            <output data-for="flashSeconds"></output>
+          </div>
+          <label class="check"><input type="checkbox" data-setting="flashWhole"> <span>Flash the whole ring, not only the filled part</span></label>
+          <p class="hint">A device that is charging, asleep or switched off doesn&#8217;t flash.</p>
+        </div>
+      </div>
 
-    <label for="preset-name" class="gap">Save these colors as a preset</label>
-    <div class="line">
-      <input type="text" id="preset-name" placeholder="Preset name" maxlength="40" spellcheck="false">
-      <button type="button" id="preset-save">Save</button>
+      <p class="label gap">Match the ring&#8217;s current color</p>
+      <div class="fields tight">
+        <label class="check"><input type="checkbox" data-setting="colorNumber"> <span>Center text</span></label>
+        <label class="check"><input type="checkbox" data-setting="colorName"> <span>Device name</span></label>
+      </div>
+
+      <p class="label gap">Other colors</p>
+      <div class="fields tight">
+        <div class="line"><label for="number-color">Center text</label><input type="color" id="number-color" data-setting="numberColor"></div>
+        <div class="line"><label for="name-color">Device name</label><input type="color" id="name-color" data-setting="nameColor"></div>
+        <div class="line"><label for="track-color">Empty part of the ring</label><input type="color" id="track-color" data-setting="trackColor"></div>
+        <div class="line"><label for="background-color">Background</label><input type="color" id="background-color" data-setting="backgroundColor"></div>
+      </div>
+
+      <div class="fields gap">
+        <div>
+          <label for="preset-name">Save these colors as a preset</label>
+          <div class="line">
+            <input type="text" id="preset-name" placeholder="Preset name" maxlength="40" spellcheck="false">
+            <button type="button" id="preset-save" class="button">Save</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="preset-delete" class="link" hidden></button>
+      <p class="hint">Your presets are available on every button. Changing or deleting one doesn&#8217;t change buttons that already
+        use its colors.</p>
     </div>
-    <button type="button" id="preset-delete" class="link gap" hidden></button>
-    <p class="hint" id="preset-hint">Your presets are available on every button. Changing or deleting one doesn&#8217;t change buttons
-      that already use its colors.</p>
   </details>
 
   <details class="block">
     <summary>Ring</summary>
-    <label for="ring-style">Style</label>
-    <select id="ring-style" data-setting="ringStyle">
-      <option value="ring">Ring</option>
-      <option value="outward">Fill out to the edges of the button</option>
-      <option value="inward">Fill in to the center</option>
-    </select>
-    <div class="line gap" id="ring-width-row">
-      <label for="ring-width">Thickness</label>
-      <input type="range" id="ring-width" data-setting="ringWidth" min="3" max="26">
-      <output data-for="ringWidth"></output>
-    </div>
-
-    <label for="ring-shape" class="gap">Shape</label>
-    <select id="ring-shape"></select>
-    <div class="line">
-      <label for="start-angle">Start</label>
-      <input type="range" data-setting="startAngle" min="0" max="360" step="5" aria-label="Start angle">
-      <input type="number" id="start-angle" data-setting="startAngle" min="0" max="360">
-    </div>
-    <div class="line">
-      <label for="end-angle">End</label>
-      <input type="range" data-setting="endAngle" min="0" max="360" step="5" aria-label="End angle">
-      <input type="number" id="end-angle" data-setting="endAngle" min="0" max="360">
+    <div class="fields">
+      <div>
+        <label for="ring-style">Style</label>
+        <select id="ring-style" data-setting="ringStyle">
+          <option value="ring">Ring</option>
+          <option value="outward">Fill out to the edges of the button</option>
+          <option value="inward">Fill in to the center</option>
+          <option value="both">Fill both ways</option>
+        </select>
+      </div>
+      <div>
+        <label for="ring-shape">Shape</label>
+        <select id="ring-shape"></select>
+      </div>
+      <div class="line wide" id="ring-width-row">
+        <label for="ring-width">Thickness</label>
+        <input type="range" id="ring-width" data-setting="ringWidth" min="3" max="26">
+        <output data-for="ringWidth"></output>
+      </div>
+      <div class="line wide">
+        <label for="start-angle">Start</label>
+        <input type="range" data-setting="startAngle" min="0" max="360" step="5" aria-label="Start angle">
+        <input type="number" id="start-angle" data-setting="startAngle" min="0" max="360">
+      </div>
+      <div class="line wide">
+        <label for="end-angle">End</label>
+        <input type="range" data-setting="endAngle" min="0" max="360" step="5" aria-label="End angle">
+        <input type="number" id="end-angle" data-setting="endAngle" min="0" max="360">
+      </div>
     </div>
     <label class="check"><input type="checkbox" data-setting="counterclockwise"> <span>Go counterclockwise from start to end</span></label>
     <p class="hint">In degrees: 0 is the top, 90 the right, 180 the bottom and 270 the left. The same start and end make a full circle.</p>

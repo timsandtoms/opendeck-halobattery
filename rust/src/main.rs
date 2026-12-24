@@ -11,6 +11,7 @@ mod pick;
 mod render;
 mod status;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -20,7 +21,7 @@ use openaction::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-use look::Look;
+use look::{Colors, Look};
 use pick::{DeviceMode, DeviceRef, Entry, Press, Show, Shown};
 use render::View;
 use status::{Reading, StatusFile};
@@ -41,6 +42,15 @@ struct CustomName {
     text: String,
 }
 
+/// Colors for one device, on a button with more than one.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+struct DeviceColors {
+    key: String,
+    name: String,
+    colors: Colors,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 struct ButtonSettings {
@@ -52,6 +62,7 @@ struct ButtonSettings {
     device_name: String,
     devices: Vec<DeviceRef>,
     names: Vec<CustomName>,
+    device_colors: Vec<DeviceColors>,
     show: Show,
     press: Press,
     /// How long each device is shown, or how long a press holds before `show` takes over again.
@@ -73,6 +84,7 @@ impl Default for ButtonSettings {
             device_name: String::new(),
             devices: vec![],
             names: vec![],
+            device_colors: vec![],
             show: Show::Cycle,
             press: Press::Next,
             seconds: 10.0,
@@ -209,38 +221,62 @@ struct Cached {
     reading: Reading,
 }
 
+/// The entry saved for a device: by key, or by name if the entry's own key is no longer reported.
+fn saved_for<'a, T>(
+    entries: &'a [T],
+    id: impl Fn(&T) -> (&str, &str),
+    file: &StatusFile,
+    device: &Entry,
+) -> Option<&'a T> {
+    entries.iter().find(|e| id(e).0 == device.key).or_else(|| {
+        entries.iter().find(|e| {
+            let (key, name) = id(e);
+            !name.is_empty() && name == device.name && !file.devices.iter().any(|d| d.key == key)
+        })
+    })
+}
+
 /// The name to show for a device: the one typed in the settings panel, else HaloBattery's.
 fn display_name<'a>(
     settings: &'a ButtonSettings,
     file: &StatusFile,
-    key: &str,
-    name: &'a str,
+    device: &Entry<'a>,
 ) -> &'a str {
-    settings
-        .names
-        .iter()
-        .find(|n| n.key == key)
-        .or_else(|| {
-            settings.names.iter().find(|n| {
-                !name.is_empty() && n.name == name && !file.devices.iter().any(|d| d.key == n.key)
-            })
-        })
+    saved_for(&settings.names, |n| (&n.key, &n.name), file, device)
         .map(|n| n.text.trim())
         .filter(|text| !text.is_empty())
-        .unwrap_or(name)
+        .unwrap_or(device.name)
+}
+
+/// The button's look, with the device's own colors if it has any.
+fn look_for<'a>(settings: &'a ButtonSettings, file: &StatusFile, device: &Entry) -> Cow<'a, Look> {
+    // A button with one device has only one set of colors.
+    let own = match settings.device_mode {
+        DeviceMode::One => None,
+        _ => saved_for(&settings.device_colors, |c| (&c.key, &c.name), file, device),
+    };
+    match own {
+        Some(own) => Cow::Owned(Look {
+            colors: own.colors.clone(),
+            ..settings.look.clone()
+        }),
+        None => Cow::Borrowed(&settings.look),
+    }
 }
 
 fn message<'a>(line1: &'a str, line2: &'a str) -> View<'a> {
     View::Message { line1, line2 }
 }
 
+/// What a button shows now, and how it looks.
 fn view_for<'a>(
     reading: &'a Reading,
     settings: &'a ButtonSettings,
     pressed: bool,
     shown: &mut Option<Shown>,
     now: Instant,
-) -> View<'a> {
+) -> (View<'a>, Cow<'a, Look>) {
+    let message = |line1, line2| (message(line1, line2), Cow::Borrowed(&settings.look));
     let file = match reading {
         Reading::Missing => return message("Status file", "is off"),
         Reading::Unreadable => return message("Can't read", "status file"),
@@ -289,8 +325,9 @@ fn view_for<'a>(
 
     let name = settings
         .show_name
-        .then(|| display_name(settings, file, entry.key, entry.name));
-    match entry.device {
+        .then(|| display_name(settings, file, &entry));
+    let look = look_for(settings, file, &entry);
+    let view = match entry.device {
         Some(device) => View::Device {
             device,
             name,
@@ -299,7 +336,18 @@ fn view_for<'a>(
                 .is_some_and(|age| age > STALE_AFTER_SECONDS),
         },
         None => View::DeviceGone { name },
-    }
+    };
+    (view, look)
+}
+
+/// Whether a flash is in its first half, and how long until that changes.
+fn flash_phase(elapsed: f64, seconds: f64) -> (bool, Duration) {
+    let half = seconds / 2.0;
+    let halves = (elapsed / half).floor();
+    let left = (halves + 1.0) * half - elapsed;
+    // A little extra, so the next look is not just before the change.
+    let left = Duration::from_secs_f64(left.max(0.0)) + Duration::from_millis(5);
+    (halves % 2.0 == 0.0, left)
 }
 
 /// Re-reads the status file when it changes and updates every visible button.
@@ -307,7 +355,10 @@ async fn refresh_loop() {
     let mut cache: HashMap<PathBuf, Cached> = HashMap::new();
     // Kept while a button is off screen, so it still shows the same device when you come back.
     let mut shown: HashMap<String, Option<Shown>> = HashMap::new();
+    let started = Instant::now();
     loop {
+        // Check again in a second, or sooner for a button that is flashing.
+        let mut wait = Duration::from_secs(1);
         let pressed = std::mem::take(&mut *PRESSED.lock().unwrap());
         let buttons: Vec<(String, ButtonSettings)> = BUTTONS
             .lock()
@@ -337,14 +388,20 @@ async fn refresh_loop() {
                     },
                 );
             }
-            let view = view_for(
+            let (view, look) = view_for(
                 &cache[path].reading,
                 settings,
                 pressed.contains(id),
                 shown.entry(id.clone()).or_default(),
                 Instant::now(),
             );
-            let image = render::data_url(&view, &settings.look);
+            // Every flash counts from the same moment, so buttons flash together.
+            let lit = render::flash_seconds(&view, &look).is_none_or(|seconds| {
+                let (lit, left) = flash_phase(started.elapsed().as_secs_f64(), seconds);
+                wait = wait.min(left);
+                lit
+            });
+            let image = render::data_url(&view, &look, lit);
 
             let changed = LAST_IMAGE.lock().unwrap().get(id) != Some(&image);
             if changed && let Some(instance) = get_instance(id.clone()).await {
@@ -357,8 +414,8 @@ async fn refresh_loop() {
             }
         }
 
-        // Check again in a second, or sooner if something changed.
-        let _ = tokio::time::timeout(Duration::from_secs(1), WAKE.notified()).await;
+        // Stop waiting if something changed.
+        let _ = tokio::time::timeout(wait, WAKE.notified()).await;
     }
 }
 
@@ -401,7 +458,7 @@ mod tests {
         assert!(!s.show_name);
     }
 
-    /// Buttons saved by version 1.0.0 must keep working and keep their look.
+    /// Buttons saved by version 1.0.0-beta.1 must keep working and keep their look.
     #[test]
     fn old_settings_keep_their_look() {
         let s: ButtonSettings = serde_json::from_str(
@@ -421,7 +478,11 @@ mod tests {
                 "seconds":5,"skipOffline":false,"colorMode":"level","color":"#112233","warnLow":true,
                 "colorEmpty":"#000001","colorHalf":"#000002","colorFull":"#000003","gradient":false,
                 "colorNumber":true,"colorName":true,"numberColor":"#000004","nameColor":"#000005",
-                "trackColor":"#000006","backgroundColor":"#000007","ringStyle":"outward","ringWidth":14,
+                "trackColor":"#000006","backgroundColor":"#000007",
+                "colorLevels":[{"at":5,"color":"#000008","flash":true}],"levelSteps":true,
+                "flashSeconds":2,"flashWhole":true,"nameOverlap":true,
+                "deviceColors":[{"key":"a","name":"A","colors":{"color":"#000009"}}],
+               "ringStyle":"outward","ringWidth":14,
                 "startAngle":225,"endAngle":135,"counterclockwise":true,"centerText":"number",
                 "numberSize":40,"nameSize":20,"namePosition":"inside"}"##,
         )
@@ -437,24 +498,42 @@ mod tests {
                 name: "A".into(),
                 text: "Mouse".into(),
             }],
+            device_colors: vec![DeviceColors {
+                key: "a".into(),
+                name: "A".into(),
+                colors: Colors {
+                    color: "#000009".into(),
+                    ..Default::default()
+                },
+            }],
             show: Show::Soonest,
             press: Press::Lowest,
             seconds: 5.0,
             skip_offline: false,
             look: Look {
-                color_mode: look::ColorMode::Level,
-                color: "#112233".into(),
-                warn_low: true,
-                color_empty: "#000001".into(),
-                color_half: "#000002".into(),
-                color_full: "#000003".into(),
-                gradient: false,
-                color_number: true,
-                color_name: true,
-                number_color: "#000004".into(),
-                name_color: "#000005".into(),
-                track_color: "#000006".into(),
-                background_color: "#000007".into(),
+                colors: Colors {
+                    color_mode: look::ColorMode::Level,
+                    color: "#112233".into(),
+                    warn_low: true,
+                    color_empty: "#000001".into(),
+                    color_half: "#000002".into(),
+                    color_full: "#000003".into(),
+                    gradient: false,
+                    color_number: true,
+                    color_name: true,
+                    number_color: "#000004".into(),
+                    name_color: "#000005".into(),
+                    track_color: "#000006".into(),
+                    background_color: "#000007".into(),
+                    color_levels: vec![look::ColorLevel {
+                        at: 5.0,
+                        color: "#000008".into(),
+                        flash: true,
+                    }],
+                    level_steps: true,
+                    flash_seconds: 2.0,
+                    flash_whole: true,
+                },
                 ring_style: look::RingStyle::Outward,
                 ring_width: 14.0,
                 start_angle: 225.0,
@@ -464,6 +543,7 @@ mod tests {
                 number_size: 40.0,
                 name_size: 20.0,
                 name_position: look::NamePosition::Inside,
+                name_overlap: true,
             },
             ..Default::default()
         };
@@ -471,7 +551,14 @@ mod tests {
     }
 
     fn view<'a>(reading: &'a Reading, settings: &'a ButtonSettings) -> View<'a> {
-        view_for(reading, settings, false, &mut None, Instant::now())
+        view_for(reading, settings, false, &mut None, Instant::now()).0
+    }
+
+    #[test]
+    fn flash_phases() {
+        let (lit, left) = flash_phase(10.25, 1.0);
+        assert!(lit && (200..=260).contains(&left.as_millis()));
+        assert!(!flash_phase(10.75, 1.0).0);
     }
 
     #[test]
@@ -522,6 +609,24 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(name_of(&all).unwrap(), "Mouse");
+
+        all.device_colors = vec![DeviceColors {
+            key: "b".into(),
+            colors: Colors {
+                color: "#123456".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }];
+        let color = |settings: &ButtonSettings| {
+            let (_, look) = view_for(&reading, settings, false, &mut None, Instant::now());
+            look.colors.color.clone()
+        };
+        assert_eq!(color(&all), "#123456");
+        all.show = Show::Cycle;
+        assert_eq!(color(&all), Colors::default().color);
+        all.show = Show::Lowest;
+
         all.show_name = false;
         assert_eq!(name_of(&all), None);
         all.device_mode = DeviceMode::Several;

@@ -44,24 +44,36 @@ The time left is HaloBattery's own estimate. It appears once HaloBattery has wat
 | --- | --- |
 | **In the center** | The percentage with or without **%**, the estimated time left (*3d*, *5h* or *45m*; the percentage while there is no estimate), or nothing. |
 | **Show the device's name** | Draws the name **below** or **inside** the ring. Without a name below it, the ring is bigger. A title typed into OpenDeck is drawn on top either way. |
-| **Size** | **Automatic** picks a size that fits, and makes long names smaller before cutting them off. Untick it to choose a size yourself. |
+| **Behind the name** | For a name below the ring, in the styles that fill out to the edges: keep that part clear, or fill it too and draw the name on top. |
+| **Center size**, **Name size** | **Automatic** picks a size that fits, and makes long names smaller before cutting them off. Untick it to choose a size yourself. |
 
 ### Colors
 
 | Control | What it does |
 | --- | --- |
+| **Colors for** | With several or all devices: pick a device and tick **Use different colors for this device** to give it its own set of the colors below, on this key. Untick it to go back to the key's colors. |
 | **Preset** | Fills in all the colors below. You can still change them afterwards. |
-| **Ring color** | **White, with warnings when low** is described under [What the key shows](#what-the-key-shows). **One color** always uses the same color, with the amber and red warnings if you want them. **Changes with the battery level** goes from the *Empty* color, through *Half*, to *Full*. |
-| **Blend the colors along the ring** | Shows a gradient along the ring. Off, the whole ring has the color for the current level. |
+| **Ring color** | **White, with warnings when low** is described under [What the key shows](#what-the-key-shows). **One color** always uses the same color, with the amber and red warnings if you want them. **Changes with the battery level** uses the list of levels described below. |
 | **Match the ring's current color** | Draws the center text, the device name, or both in the color for the current level. |
 | **Other colors** | The text, the empty part of the ring, and the background. |
 | **Save these colors as a preset** | Adds the colors to the preset list of every key. Saving under the same name again replaces the preset. Keys keep their colors when you change or delete a preset. |
+
+With **Changes with the battery level**, you make a list of 2 to 12 levels, each with a color and a percentage:
+
+| Control | What it does |
+| --- | --- |
+| **Between levels** | **Blend from one color to the next**, or **Keep each color until the next level**: with green at 100% and yellow at 20%, the ring is green down to 21% and yellow from 20%. |
+| **Percentages** | **Evenly spaced** works them out for you: four levels are at 100, 67, 33 and 0% when blending. When keeping each color, each gets an equal share: 100, 75, 50 and 25%. **Choose them myself** lets you type them. |
+| **Flash** | Makes the ring flash from that level's percentage down to the next lower level. A device that is charging, asleep or switched off doesn't flash. |
+| **Seconds per flash** | How long one flash takes, on and off together: 0.5 to 5 seconds. |
+| **Flash the whole ring** | Off, only the filled part flashes, which is small when the battery is low. On, the whole ring lights up and goes back to normal. |
+| **Show the colors along the ring** | Colors each part of the ring for the level it stands for. Off, the whole ring has the color for the current level. |
 
 ### Ring
 
 | Control | What it does |
 | --- | --- |
-| **Style** | A **ring**, or one that fills **out to the edges of the button** or **in to the center**. |
+| **Style** | A **ring**, or one that fills **out to the edges of the button**, **in to the center**, or **both ways**. For a filled key without text, set **In the center** to **Nothing** and turn off the name. |
 | **Thickness** | How thick the ring is. When it fills out to the edges, this makes the circle in the middle smaller or bigger. |
 | **Shape** | Ready-made start and end points: full circles, a gauge and half circles. |
 | **Start**, **End** | Where the ring is empty and where it is full, in degrees: 0 is the top, 90 the right, 180 the bottom and 270 the left. The same start and end make a full circle. |

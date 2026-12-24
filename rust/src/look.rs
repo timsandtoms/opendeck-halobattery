@@ -29,6 +29,8 @@ pub enum RingStyle {
     Outward,
     /// From the ring's outer edge in to the middle.
     Inward,
+    /// Everything from the middle to the edges of the key.
+    Both,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -50,21 +52,39 @@ pub enum NamePosition {
     Inside,
 }
 
-/// The defaults draw the key exactly like version 1.0.0, which had none of these settings.
+/// One color in `Level` mode. It applies from `at` percent down to the next lower level.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ColorLevel {
+    pub at: f64,
+    pub color: String,
+    /// Flash while the battery is in this level.
+    pub flash: bool,
+}
+
+/// The settings a color preset holds. A button has one set, and can have more for single devices.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
-pub struct Look {
+pub struct Colors {
     pub color_mode: ColorMode,
     /// The color in `Single` mode.
     pub color: String,
     /// In `Single` mode, still turn amber and red when the battery is low.
     pub warn_low: bool,
-    /// The colors in `Level` mode.
+    /// The colors in `Level` mode, in any order.
+    pub color_levels: Vec<ColorLevel>,
+    /// The colors at 0, 50 and 100%, from before there was a list. Used while the list is empty.
     pub color_empty: String,
     pub color_half: String,
     pub color_full: String,
-    /// In `Level` mode, blend the colors along the ring instead of using one color for all of it.
+    /// Change color at each level instead of blending from one to the next.
+    pub level_steps: bool,
+    /// In `Level` mode, show the colors along the ring instead of using one color for all of it.
     pub gradient: bool,
+    /// How long one flash takes, on and off together.
+    pub flash_seconds: f64,
+    /// Flash the whole ring instead of only its filled part.
+    pub flash_whole: bool,
     /// Draw the text in the center / the name in the ring's current color.
     pub color_number: bool,
     pub color_name: bool,
@@ -72,6 +92,38 @@ pub struct Look {
     pub name_color: String,
     pub track_color: String,
     pub background_color: String,
+}
+
+impl Default for Colors {
+    fn default() -> Self {
+        Self {
+            color_mode: ColorMode::Status,
+            color: "#0a84ff".into(),
+            warn_low: false,
+            color_levels: vec![],
+            color_empty: "#ff3b30".into(),
+            color_half: "#ffd60a".into(),
+            color_full: "#34c759".into(),
+            level_steps: false,
+            gradient: true,
+            flash_seconds: 1.0,
+            flash_whole: false,
+            color_number: false,
+            color_name: false,
+            number_color: WHITE.into(),
+            name_color: "#d1d1d6".into(),
+            track_color: "#2c2c2e".into(),
+            background_color: "#000000".into(),
+        }
+    }
+}
+
+/// The defaults draw the key exactly like version 1.0.0-beta.1, which had none of these settings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Look {
+    #[serde(flatten)]
+    pub colors: Colors,
 
     pub ring_style: RingStyle,
     pub ring_width: f64,
@@ -86,24 +138,14 @@ pub struct Look {
     pub number_size: f64,
     pub name_size: f64,
     pub name_position: NamePosition,
+    /// In the styles that reach the edges, also fill the space behind a name below the ring.
+    pub name_overlap: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
         Self {
-            color_mode: ColorMode::Status,
-            color: "#0a84ff".into(),
-            warn_low: false,
-            color_empty: "#ff3b30".into(),
-            color_half: "#ffd60a".into(),
-            color_full: "#34c759".into(),
-            gradient: true,
-            color_number: false,
-            color_name: false,
-            number_color: WHITE.into(),
-            name_color: "#d1d1d6".into(),
-            track_color: "#2c2c2e".into(),
-            background_color: "#000000".into(),
+            colors: Colors::default(),
             ring_style: RingStyle::Ring,
             ring_width: 11.0,
             start_angle: 0.0,
@@ -113,6 +155,7 @@ impl Default for Look {
             number_size: 0.0,
             name_size: 0.0,
             name_position: NamePosition::Below,
+            name_overlap: false,
         }
     }
 }
@@ -127,23 +170,63 @@ impl Look {
             (false, false) => clockwise,
         }
     }
+}
+
+impl Colors {
+    /// The levels from low to high.
+    fn levels(&self) -> Vec<ColorLevel> {
+        let mut levels = self.color_levels.clone();
+        if levels.is_empty() {
+            let level = |at: f64, color: &str| ColorLevel {
+                at,
+                color: color.to_owned(),
+                flash: false,
+            };
+            levels = vec![
+                level(0.0, &self.color_empty),
+                level(50.0, &self.color_half),
+                level(100.0, &self.color_full),
+            ];
+        }
+        levels.sort_by(|a, b| a.at.total_cmp(&b.at));
+        levels
+    }
+
+    /// The index of the level a battery is in: the lowest one that is not below it.
+    fn current(levels: &[ColorLevel], battery: f64) -> usize {
+        let above = levels.iter().position(|l| l.at >= battery);
+        above.unwrap_or(levels.len() - 1)
+    }
 
     /// The `Level` mode color for a battery level from 0 to 100.
-    pub fn level_color(&self, level: f64) -> String {
-        let defaults = Look::default();
-        let empty = rgb(&self.color_empty).or(rgb(&defaults.color_empty));
-        let half = rgb(&self.color_half).or(rgb(&defaults.color_half));
-        let full = rgb(&self.color_full).or(rgb(&defaults.color_full));
-        let level = level.clamp(0.0, 100.0);
-        let (from, to, t) = if level < 50.0 {
-            (empty, half, level / 50.0)
-        } else {
-            (half, full, (level - 50.0) / 50.0)
-        };
-        let (from, to) = (from.unwrap_or_default(), to.unwrap_or_default());
-        let mix = |i: usize| (from[i] + (to[i] - from[i]) * t).round() as u8;
-        format!("#{:02x}{:02x}{:02x}", mix(0), mix(1), mix(2))
+    pub fn level_color(&self, battery: f64) -> String {
+        let levels = self.levels();
+        let index = Self::current(&levels, battery);
+        let upper = &levels[index];
+        let to = rgb(&upper.color).unwrap_or(DAMAGED);
+        // Nothing to blend with below the lowest level or above the highest.
+        if self.level_steps || index == 0 || upper.at <= battery {
+            return hex(to);
+        }
+        let lower = &levels[index - 1];
+        let from = rgb(&lower.color).unwrap_or(DAMAGED);
+        let t = (battery - lower.at) / (upper.at - lower.at);
+        hex([0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * t))
     }
+
+    /// Whether the ring flashes at a battery level.
+    pub fn flashes(&self, battery: f64) -> bool {
+        let levels = self.levels();
+        self.color_mode == ColorMode::Level && levels[Self::current(&levels, battery)].flash
+    }
+}
+
+/// Stands in for a level color that isn't valid.
+const DAMAGED: [f64; 3] = [142.0, 142.0, 147.0];
+
+fn hex(color: [f64; 3]) -> String {
+    let [r, g, b] = color.map(|part| part.round() as u8);
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// `color` if it is a "#rrggbb" color, else `fallback`. Everything drawn goes through this, so a
@@ -170,18 +253,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn level_colors_blend() {
-        let look = Look {
+    fn three_colors_blend() {
+        let colors = Colors {
             color_empty: "#ff0000".into(),
             color_half: "#ffff00".into(),
             color_full: "#00ff00".into(),
             ..Default::default()
         };
-        assert_eq!(look.level_color(0.0), "#ff0000");
-        assert_eq!(look.level_color(25.0), "#ff8000");
-        assert_eq!(look.level_color(50.0), "#ffff00");
-        assert_eq!(look.level_color(100.0), "#00ff00");
-        assert_eq!(look.level_color(250.0), "#00ff00");
+        assert_eq!(colors.level_color(0.0), "#ff0000");
+        assert_eq!(colors.level_color(25.0), "#ff8000");
+        assert_eq!(colors.level_color(50.0), "#ffff00");
+        assert_eq!(colors.level_color(100.0), "#00ff00");
+        assert_eq!(colors.level_color(250.0), "#00ff00");
+    }
+
+    #[test]
+    fn levels_blend_step_and_flash() {
+        let level = |at, color: &str, flash| ColorLevel {
+            at,
+            color: color.into(),
+            flash,
+        };
+        let mut colors = Colors {
+            color_mode: ColorMode::Level,
+            color_levels: vec![
+                level(20.0, "#ffff00", false),
+                level(90.0, "#00ff00", false),
+                level(5.0, "#ff0000", true),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(colors.level_color(95.0), "#00ff00");
+        assert_eq!(colors.level_color(55.0), "#80ff00");
+        assert_eq!(colors.level_color(12.5), "#ff8000");
+        assert_eq!(colors.level_color(2.0), "#ff0000");
+        colors.level_steps = true;
+        assert_eq!(colors.level_color(21.0), "#00ff00");
+        assert_eq!(colors.level_color(20.0), "#ffff00");
+        assert_eq!(colors.level_color(6.0), "#ffff00");
+        assert_eq!(colors.level_color(5.0), "#ff0000");
+        assert!(colors.flashes(5.0) && colors.flashes(0.0) && !colors.flashes(6.0));
+        colors.color_mode = ColorMode::Single;
+        assert!(!colors.flashes(5.0));
     }
 
     #[test]

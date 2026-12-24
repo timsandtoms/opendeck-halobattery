@@ -4,13 +4,13 @@ Show the battery level of your mouse, keyboard, headset or controller on an [Ope
 
 ![Example buttons: levels, low battery, charging, full, asleep, and the setup reminder](docs/preview.png)
 
-![Example looks: a color gradient, a gauge, filled to the edges, filled to the center, one color, the name inside the ring, and a light background](docs/looks.png)
+![Example looks: a color gradient, a gauge, filled to the edges, filled to the center, filled both ways behind the name, colors in steps, and a light background](docs/looks.png)
 
 ## Features
 
 - **One device or many**: pick any device HaloBattery reports and the button shows its level as a ring and a percentage. Or put several on one button: it can take turns, switch when you press it, or show the device with the lowest percentage or the least time left.
-- **Your colors**: one color, or colors that change with the battery level, with a gradient along the ring. Choose a preset or save your own.
-- **Your layout**: a ring, a gauge or a half circle, starting and ending where you like, or filled out to the edges or in to the center. Show the percentage with or without the %, or the estimated time left.
+- **Your colors**: one color, or as many as you like that change with the battery level, blended or in steps. Make the ring flash when the battery is low, and give each device its own colors. Choose a preset or save your own.
+- **Your layout**: a ring, a gauge or a half circle, starting and ending where you like, or filled out to the edges, in to the center, or both. Show the percentage with or without the %, or the estimated time left.
 - **Your names**: rename devices on the button and choose the text size. Long names shrink to fit.
 - **Warnings at a glance**: unless you choose other colors, amber when the battery is getting low, red at HaloBattery's low-battery alert level, green with a bolt while charging.
 - **Asleep and offline states**: a sleeping device is dimmed with a "z" and keeps its last level; an offline one shows `--`.

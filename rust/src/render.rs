@@ -3,7 +3,8 @@
 use base64::Engine;
 
 use crate::look::{
-    AMBER, CenterText, ColorMode, GREEN, GREY, Look, NamePosition, RED, RingStyle, WHITE, valid,
+    AMBER, CenterText, ColorMode, Colors, GREEN, GREY, Look, NamePosition, RED, RingStyle, WHITE,
+    valid,
 };
 use crate::status::Device;
 
@@ -27,22 +28,44 @@ pub enum View<'a> {
     Message { line1: &'a str, line2: &'a str },
 }
 
-pub fn data_url(view: &View, look: &Look) -> String {
-    let svg = svg(view, look);
+pub fn data_url(view: &View, look: &Look, lit: bool) -> String {
+    let svg = svg(view, look, lit);
     format!(
         "data:image/svg+xml;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(svg)
     )
 }
 
-pub fn svg(view: &View, look: &Look) -> String {
-    let background = valid(&look.background_color, "#000000");
+/// How long one flash takes, if the button is flashing now. Devices that are charging, asleep or
+/// off don't flash.
+pub fn flash_seconds(view: &View, look: &Look) -> Option<f64> {
+    let View::Device {
+        device,
+        stale: false,
+        ..
+    } = view
+    else {
+        return None;
+    };
+    let quiet = device.charging || device.full || device.asleep || !device.online;
+    let level = device.level.filter(|l| (0..=100).contains(l))?;
+    (!quiet && look.colors.flashes(level as f64))
+        // At most two flashes a second: fast flashing can be harmful, and slow for a deck to show.
+        .then(|| look.colors.flash_seconds.clamp(0.5, 10.0))
+}
+
+/// `lit` is false in the second half of each flash.
+pub fn svg(view: &View, look: &Look, lit: bool) -> String {
+    let background = valid(&look.colors.background_color, "#000000");
     let body = match view {
         View::Device {
             device,
             name,
             stale,
-        } => device_body(device, *name, *stale, look),
+        } => {
+            let flash = flash_seconds(view, look).map(|_| lit);
+            device_body(device, *name, *stale, look, flash)
+        }
         View::DeviceGone { name } => {
             let shape = Shape::new(look, name.is_some());
             let mut s = shape.track(true);
@@ -55,12 +78,15 @@ pub fn svg(view: &View, look: &Look) -> String {
         View::Message { line1, line2 } => {
             // Always the plain ring, so the text is readable with any look.
             let plain = Look {
-                track_color: look.track_color.clone(),
-                background_color: look.background_color.clone(),
+                colors: Colors {
+                    track_color: look.colors.track_color.clone(),
+                    background_color: look.colors.background_color.clone(),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let shape = Shape::new(&plain, false);
-            let color = valid(&look.number_color, WHITE);
+            let color = valid(&look.colors.number_color, WHITE);
             let line = |y: f64, text: &str| shape.text(CX, y, 19.0, 600, color, &escape(text));
             shape.track(true) + &line(shape.cy - 3.0, line1) + &line(shape.cy + 19.0, line2)
         }
@@ -70,7 +96,13 @@ pub fn svg(view: &View, look: &Look) -> String {
     )
 }
 
-fn device_body(device: &Device, name: Option<&str>, stale: bool, look: &Look) -> String {
+fn device_body(
+    device: &Device,
+    name: Option<&str>,
+    stale: bool,
+    look: &Look,
+    flash: Option<bool>,
+) -> String {
     let shape = Shape::new(look, name.is_some());
     let level = device.level.filter(|l| (0..=100).contains(l));
     let fraction = match (level, device.full) {
@@ -93,8 +125,10 @@ fn device_body(device: &Device, name: Option<&str>, stale: bool, look: &Look) ->
     }
 
     s += &shape.track(false);
-    if fraction > 0.0 {
-        let blend = look.color_mode == ColorMode::Level && look.gradient && !grey;
+    if flash == Some(true) && look.colors.flash_whole {
+        s += &shape.fill(1.0, ring_color, false);
+    } else if fraction > 0.0 && (flash != Some(false) || look.colors.flash_whole) {
+        let blend = look.colors.color_mode == ColorMode::Level && look.colors.gradient && !grey;
         s += &shape.fill(fraction, ring_color, blend);
     }
 
@@ -110,12 +144,12 @@ fn device_body(device: &Device, name: Option<&str>, stale: bool, look: &Look) ->
     };
     let text_color = if !device.online {
         GREY
-    } else if look.color_number && level_known {
+    } else if look.colors.color_number && level_known {
         ring_color
     } else {
-        valid(&look.number_color, WHITE)
+        valid(&look.colors.number_color, WHITE)
     };
-    let bolt_color = if look.color_mode == ColorMode::Status {
+    let bolt_color = if look.colors.color_mode == ColorMode::Status {
         GREEN
     } else {
         &color
@@ -151,18 +185,18 @@ fn device_body(device: &Device, name: Option<&str>, stale: bool, look: &Look) ->
             26.0,
             22.0,
             700,
-            valid(&look.number_color, WHITE),
+            valid(&look.colors.number_color, WHITE),
             "z",
         );
     }
 
     if let Some(name) = name {
-        let color = if look.color_name && level_known && !grey {
+        let color = if look.colors.color_name && level_known && !grey {
             &color
         } else if dim {
             GREY
         } else {
-            valid(&look.name_color, WHITE)
+            valid(&look.colors.name_color, WHITE)
         };
         s += &shape.name_text(name, color);
     }
@@ -180,15 +214,15 @@ fn current_color(device: &Device, level: Option<i64>, look: &Look) -> String {
         Some(l) if !plugged_in && l <= low + 10 => Some(AMBER),
         _ => None,
     };
-    match look.color_mode {
+    match look.colors.color_mode {
         ColorMode::Status if plugged_in => GREEN.to_owned(),
         ColorMode::Status => warning.unwrap_or(WHITE).to_owned(),
         ColorMode::Single => warning
-            .filter(|_| look.warn_low)
-            .unwrap_or(valid(&look.color, WHITE))
+            .filter(|_| look.colors.warn_low)
+            .unwrap_or(valid(&look.colors.color, WHITE))
             .to_owned(),
-        ColorMode::Level if device.full => look.level_color(100.0),
-        ColorMode::Level => look.level_color(level.unwrap_or(100) as f64),
+        ColorMode::Level if device.full => look.colors.level_color(100.0),
+        ColorMode::Level => look.colors.level_color(level.unwrap_or(100) as f64),
     }
 }
 
@@ -209,7 +243,7 @@ struct Shape<'a> {
     /// The ring's outer and inner radius.
     outer: f64,
     inner: f64,
-    /// The height left above the name, which the outward style fills.
+    /// The height that the styles reaching the edges fill, normally ending above the name.
     height: f64,
     name_size: f64,
     text_scale: f64,
@@ -225,19 +259,20 @@ impl<'a> Shape<'a> {
         } else {
             15.0
         };
-        let (mut cy, outer, height) = if below {
+        let to_edges = matches!(look.ring_style, RingStyle::Outward | RingStyle::Both);
+        let (mut cy, outer, height) = if below && !(to_edges && look.name_overlap) {
             // A name bigger than the usual 18 pixels pushes the ring up and makes it smaller.
             let extra = (name_size - 18.0).max(0.0);
             (60.0 - extra / 2.0, 49.5 - extra / 2.0, 114.0 - extra)
         } else {
             (72.0, 57.5, SIZE)
         };
-        if look.ring_style == RingStyle::Outward {
+        if to_edges {
             cy = height / 2.0;
         }
         let inner = outer - look.ring_width.clamp(2.0, 30.0);
         let room = match look.ring_style {
-            RingStyle::Inward => outer,
+            RingStyle::Inward | RingStyle::Both => outer,
             _ => inner,
         };
         Self {
@@ -259,7 +294,7 @@ impl<'a> Shape<'a> {
             self.cy,
             self.look.start_angle - 90.0,
         );
-        if self.look.ring_style == RingStyle::Outward {
+        if matches!(self.look.ring_style, RingStyle::Outward | RingStyle::Both) {
             format!(
                 r#"<clipPath id="key"><rect width="{SIZE}" height="{}"/></clipPath><g clip-path="url(#key)">{group}</g>"#,
                 self.height
@@ -271,7 +306,7 @@ impl<'a> Shape<'a> {
 
     /// The unfilled ring. A dashed one means there is nothing to show.
     fn track(&self, dashed: bool) -> String {
-        let color = valid(&self.look.track_color, "#2c2c2e");
+        let color = valid(&self.look.colors.track_color, "#2c2c2e");
         let sweep = self.look.sweep();
         if dashed && self.look.ring_style == RingStyle::Ring {
             let r = (self.outer + self.inner) / 2.0;
@@ -291,9 +326,9 @@ impl<'a> Shape<'a> {
         if !blend {
             return self.place(&self.piece(0.0, end, color, true));
         }
-        // SVG has no gradient that follows a circle, so draw short pieces. Each reaches a little
-        // under the next one, which hides the seams.
-        let color_at = |angle: f64| self.look.level_color(angle / sweep * 100.0);
+        // SVG has no gradient that follows a circle, so draw a piece for every few degrees. Each
+        // goes on to the end, under the next ones, so there are no seams.
+        let color_at = |angle: f64| self.look.colors.level_color(angle / sweep * 100.0);
         let steps = (end / 3.0).ceil().max(1.0);
         let mut s = String::new();
         if self.look.ring_style == RingStyle::Ring {
@@ -304,7 +339,7 @@ impl<'a> Shape<'a> {
             let from = end * i as f64 / steps;
             let to = end * (i + 1) as f64 / steps;
             let color = color_at((from + to) / 2.0);
-            s += &self.piece(from, (to + 0.8).min(end), &color, false);
+            s += &self.piece(from, end, &color, false);
         }
         self.place(&s)
     }
@@ -322,6 +357,7 @@ impl<'a> Shape<'a> {
         let (inner, outer) = match self.look.ring_style {
             // Past the corners; the part outside the key is cut off.
             RingStyle::Outward => (self.inner, SIZE),
+            RingStyle::Both => (0.0, SIZE),
             _ => (0.0, self.outer),
         };
         let full_circle = to - from >= 360.0;
@@ -381,7 +417,7 @@ impl<'a> Shape<'a> {
             (134.0, 138.0, 13.0)
         } else {
             // The width of the circle at the bottom of the text.
-            let radius = if self.look.ring_style == RingStyle::Inward {
+            let radius = if matches!(self.look.ring_style, RingStyle::Inward | RingStyle::Both) {
                 self.outer
             } else {
                 self.inner
@@ -414,7 +450,7 @@ impl<'a> Shape<'a> {
         } else {
             format!(
                 r#" stroke="{}" stroke-width="5" stroke-linejoin="round" paint-order="stroke""#,
-                valid(&self.look.background_color, "#000000")
+                valid(&self.look.colors.background_color, "#000000")
             )
         };
         format!(
@@ -429,7 +465,7 @@ impl<'a> Shape<'a> {
         } else {
             format!(
                 r#" stroke="{}" stroke-width="{:.1}" stroke-linejoin="round" paint-order="stroke""#,
-                valid(&self.look.background_color, "#000000"),
+                valid(&self.look.colors.background_color, "#000000"),
                 5.0 / scale
             )
         };
@@ -508,6 +544,7 @@ fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::ColorLevel;
 
     fn mouse(level: i64) -> Device {
         Device {
@@ -527,6 +564,7 @@ mod tests {
                 stale: false,
             },
             look,
+            true,
         )
     }
 
@@ -576,14 +614,73 @@ mod tests {
         assert_eq!(color(&charging, &status), GREEN);
 
         let mut single = Look {
-            color_mode: ColorMode::Single,
-            color: "#123456".into(),
+            colors: Colors {
+                color_mode: ColorMode::Single,
+                color: "#123456".into(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(color(&mouse(9), &single), "#123456");
-        single.warn_low = true;
+        single.colors.warn_low = true;
         assert_eq!(color(&mouse(9), &single), RED);
         assert_eq!(color(&charging, &single), "#123456");
+    }
+
+    #[test]
+    fn flashes() {
+        let mut look = Look {
+            colors: Colors {
+                color_mode: ColorMode::Level,
+                gradient: false,
+                flash_seconds: 0.01,
+                color_levels: vec![
+                    ColorLevel {
+                        at: 100.0,
+                        color: "#00ff00".into(),
+                        flash: false,
+                    },
+                    ColorLevel {
+                        at: 5.0,
+                        color: "#ff0000".into(),
+                        flash: true,
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        fn view(device: &Device) -> View<'_> {
+            View::Device {
+                device,
+                name: None,
+                stale: false,
+            }
+        }
+        let low = mouse(5);
+        assert_eq!(flash_seconds(&view(&low), &look), Some(0.5));
+        assert_eq!(flash_seconds(&view(&mouse(6)), &look), None);
+        let charging = Device {
+            charging: true,
+            ..mouse(5)
+        };
+        assert_eq!(flash_seconds(&view(&charging), &look), None);
+
+        let red = |look: &Look, lit| svg(&view(&low), look, lit).contains("#ff0000");
+        assert!(red(&look, true) && !red(&look, false));
+        // Flashing the whole ring goes back to the normal picture in between.
+        look.colors.flash_whole = true;
+        assert!(red(&look, true) && red(&look, false));
+        assert_ne!(
+            svg(&view(&low), &look, true),
+            svg(&view(&low), &look, false)
+        );
+        // A button that isn't flashing doesn't change.
+        let other = mouse(50);
+        assert_eq!(
+            svg(&view(&other), &look, true),
+            svg(&view(&other), &look, false)
+        );
     }
 
     #[test]
@@ -617,7 +714,7 @@ mod tests {
             .join("previews");
         std::fs::create_dir_all(&dir).unwrap();
         let write = |file: &str, view: View, look: &Look| {
-            std::fs::write(dir.join(format!("{file}.svg")), svg(&view, look)).unwrap();
+            std::fs::write(dir.join(format!("{file}.svg")), svg(&view, look, true)).unwrap();
         };
 
         let look = Look::default();
@@ -664,8 +761,28 @@ mod tests {
             ),
         ];
         let level = Look {
-            color_mode: ColorMode::Level,
+            colors: Colors {
+                color_mode: ColorMode::Level,
+                ..Default::default()
+            },
             ..Default::default()
+        };
+        // Changes color at 20, 15, 10 and 5%.
+        let steps = Colors {
+            level_steps: true,
+            color_levels: [
+                (100.0, "#34c759"),
+                (20.0, "#ffd60a"),
+                (15.0, "#ff9500"),
+                (10.0, "#ff3b30"),
+            ]
+            .map(|(at, color)| ColorLevel {
+                at,
+                color: color.into(),
+                flash: false,
+            })
+            .to_vec(),
+            ..level.colors.clone()
         };
         let looks = [
             ("level", level.clone()),
@@ -674,7 +791,10 @@ mod tests {
                 Look {
                     start_angle: 225.0,
                     end_angle: 135.0,
-                    color_number: true,
+                    colors: Colors {
+                        color_number: true,
+                        ..level.colors.clone()
+                    },
                     ..level.clone()
                 },
             ),
@@ -695,9 +815,12 @@ mod tests {
             (
                 "single",
                 Look {
-                    color_mode: ColorMode::Single,
-                    color_number: true,
-                    color_name: true,
+                    colors: Colors {
+                        color_mode: ColorMode::Single,
+                        color_number: true,
+                        color_name: true,
+                        ..Default::default()
+                    },
                     center_text: CenterText::Number,
                     ..Default::default()
                 },
@@ -721,15 +844,48 @@ mod tests {
                 },
             ),
             (
+                "both",
+                Look {
+                    ring_style: RingStyle::Both,
+                    ..level.clone()
+                },
+            ),
+            (
+                "both-overlap",
+                Look {
+                    ring_style: RingStyle::Both,
+                    name_overlap: true,
+                    ..level.clone()
+                },
+            ),
+            (
+                "outward-overlap",
+                Look {
+                    ring_style: RingStyle::Outward,
+                    name_overlap: true,
+                    ..level.clone()
+                },
+            ),
+            (
+                "steps",
+                Look {
+                    colors: steps.clone(),
+                    ..Default::default()
+                },
+            ),
+            (
                 "light",
                 Look {
-                    color_full: "#248a3d".into(),
-                    color_half: "#e0a800".into(),
-                    color_empty: "#d70015".into(),
-                    number_color: "#1c1c1e".into(),
-                    name_color: "#3a3a3c".into(),
-                    track_color: "#d1d1d6".into(),
-                    background_color: "#f2f2f7".into(),
+                    colors: Colors {
+                        color_full: "#248a3d".into(),
+                        color_half: "#e0a800".into(),
+                        color_empty: "#d70015".into(),
+                        number_color: "#1c1c1e".into(),
+                        name_color: "#3a3a3c".into(),
+                        track_color: "#d1d1d6".into(),
+                        background_color: "#f2f2f7".into(),
+                        ..level.colors.clone()
+                    },
                     ..level.clone()
                 },
             ),

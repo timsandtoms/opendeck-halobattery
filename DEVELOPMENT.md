@@ -14,7 +14,7 @@ All commands are run from the root of the repo (the folder with `README.md` in i
   - `look.rs`: the color, ring and text settings, and their defaults.
   - `render.rs`: draws the key pictures as SVG.
 - In `ui/`, `battery.js` runs the settings page and `presets.js` lists the built-in color presets and ring shapes. The defaults in `battery.js` must match the ones in `main.rs` and `look.rs`.
-- Settings that were never changed aren't saved, so changing a default changes the keys people already have. Renaming a setting makes keys forget it.
+- Settings that were never changed aren't saved, so changing a default changes the keys people already have. Renaming a setting makes keys forget it. `colorEmpty`, `colorHalf` and `colorFull` are from 1.0.0-beta.2, before there was a list of levels, and are still read for keys and presets saved by it.
 - Presets that users save are in OpenDeck's settings for the whole plugin: `%appdata%\opendeck\settings\com.github.timsandtoms.opendeck-halobattery.sdPlugin.json`.
 - `scripts/` are small Node.js helpers for building and releasing. Node is only needed on your computer for these, never by users.
 - `docs/preview` and `docs/looks` are the pictures at the top of the README, each as SVG and PNG. To redraw the example keys, run `cargo test --manifest-path rust/Cargo.toml write_previews -- --ignored`; the SVGs land in `rust/target/previews/`.

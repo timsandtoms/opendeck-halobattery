@@ -56,22 +56,35 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .row.between { justify-content: space-between; margin-top: 0; margin-bottom: 6px; }
 .row.between label { margin: 0; }
 
-/* A label with its control on the same line */
-.line { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 4px; }
-.line.gap { margin-top: 12px; }
-.line > label { margin: 0; font-weight: 400; }
-.line > label:first-child { flex: 1 0 auto; }
-.line > label:first-child:has(~ input[type="range"]) { flex: none; min-width: 64px; }
+/* Parts side by side in as many columns as fit, so nothing gets stretched on a big screen */
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px 24px; align-items: start; }
+.fields.tight { row-gap: 0; }
+.fields.separate { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.fields > .wide { grid-column: 1 / -1; }
+.fields > p, .fields > .check { margin-top: 0; }
 
-.device-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.device-row > :first-child { flex: 1 1 130px; margin: 0; }
-.device-row > input[type="text"] { flex: 1 1 130px; width: auto; }
+/* A label with its control right after it. Sliders take the space that is left. */
+.line { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.line > label { margin: 0; font-weight: 400; flex: none; }
+.line > label:first-child { min-width: 72px; }
+.fields.tight > .line > label:first-child { min-width: 140px; }
 
-#preset-save {
+.device-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-height: 42px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.device-row > :first-child { flex: 0 1 260px; margin: 0; }
+.device-row > input[type="text"] { flex: 1 1 140px; width: auto; }
+.device-row > .move { flex: none; width: 16px; }
+
+.level { display: flex; align-items: center; gap: 8px; }
+.level > .check { margin: 0; }
+.level > .link { margin-left: 4px; font-size: 15px; }
+
+.button {
   flex: none; min-height: 30px; padding: 4px 12px; color: var(--text); background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--radius); font: inherit; cursor: pointer;
 }
-#preset-save:hover { border-color: var(--accent); }
+.button:hover:not(:disabled) { border-color: var(--accent); }
+.button:disabled { color: var(--muted); cursor: default; }
+input:disabled { color: var(--muted); }
 
 .link {
   padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer;
