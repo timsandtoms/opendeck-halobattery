@@ -24,7 +24,10 @@ label, .label { display: block; margin: 0 0 5px; font-weight: 600; color: var(--
 code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
 code { background: var(--field); padding: 0 4px; border-radius: 3px; word-break: break-all; }
 
-input[type="text"], select {
+[hidden] { display: none !important; }
+.gap { margin-top: 12px; }
+
+input[type="text"], input[type="number"], select {
   width: 100%;
   min-height: 30px;
   padding: 5px 8px;
@@ -34,6 +37,15 @@ input[type="text"], select {
   border-radius: var(--radius);
   font: inherit;
 }
+input[type="number"] { flex: none; width: 68px; }
+input[type="range"] { flex: 1; min-width: 60px; margin: 0; accent-color: var(--accent); }
+input[type="color"] {
+  flex: none; width: 48px; height: 26px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--field); cursor: pointer;
+}
+input[type="checkbox"] { accent-color: var(--accent); }
+output { flex: none; min-width: 18px; text-align: right; color: var(--muted); }
+output:empty { display: none; }
 input.mono { font-size: 12px; }
 input::placeholder { color: #66727e; }
 
@@ -44,6 +56,23 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .row.between { justify-content: space-between; margin-top: 0; margin-bottom: 6px; }
 .row.between label { margin: 0; }
 
+/* A label with its control on the same line */
+.line { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 4px; }
+.line.gap { margin-top: 12px; }
+.line > label { margin: 0; font-weight: 400; }
+.line > label:first-child { flex: 1 0 auto; }
+.line > label:first-child:has(~ input[type="range"]) { flex: none; min-width: 64px; }
+
+.device-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.device-row > :first-child { flex: 1 1 130px; margin: 0; }
+.device-row > input[type="text"] { flex: 1 1 130px; width: auto; }
+
+#preset-save {
+  flex: none; min-height: 30px; padding: 4px 12px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--radius); font: inherit; cursor: pointer;
+}
+#preset-save:hover { border-color: var(--accent); }
+
 .link {
   padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer;
 }
@@ -51,6 +80,7 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 
 .check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-weight: 400; }
 .check input { margin-top: 3px; }
+.check.inline { margin: 0; }
 
 .note-box {
   margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--radius);

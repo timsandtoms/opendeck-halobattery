@@ -4,10 +4,15 @@ Show the battery level of your mouse, keyboard, headset or controller on an [Ope
 
 ![Example buttons: levels, low battery, charging, full, asleep, and the setup reminder](docs/preview.png)
 
+![Example looks: a color gradient, a gauge, filled to the edges, filled to the center, one color, the name inside the ring, and a light background](docs/looks.png)
+
 ## Features
 
-- **One button per device**: pick any device HaloBattery reports and the button shows its level as a ring and a percentage.
-- **Colour at a glance**: amber when the battery is getting low, red at HaloBattery's low-battery alert level, green with a bolt while charging.
+- **One device or many**: pick any device HaloBattery reports and the button shows its level as a ring and a percentage. Or put several on one button: it can take turns, switch when you press it, or show the device with the lowest percentage or the least time left.
+- **Your colors**: one color, or colors that change with the battery level, with a gradient along the ring. Choose a preset or save your own.
+- **Your layout**: a ring, a gauge or a half circle, starting and ending where you like, or filled out to the edges or in to the center. Show the percentage with or without the %, or the estimated time left.
+- **Your names**: rename devices on the button and choose the text size. Long names shrink to fit.
+- **Warnings at a glance**: unless you choose other colors, amber when the battery is getting low, red at HaloBattery's low-battery alert level, green with a bolt while charging.
 - **Asleep and offline states**: a sleeping device is dimmed with a "z" and keeps its last level; an offline one shows `--`.
 - **Live updates**: the button changes within a second of HaloBattery taking a new reading. Press it to re-read straight away.
 - **HaloBattery does the work**: every device HaloBattery supports works here, including ones added in future HaloBattery updates, with nothing to update in this plugin.
@@ -26,8 +31,8 @@ Download `com.github.timsandtoms.opendeck-halobattery.sdPlugin.zip` from the [la
 ## Getting started
 
 1. In HaloBattery, open **Settings → Advanced** and turn on the **status file**. HaloBattery then saves its readings where this plugin can read them.
-2. Drag **OpenDeck HaloBattery → Device Battery** onto a key.
-3. Pick the device in the key's panel. Add one key for each device you want to see.
+2. Drag **HaloBattery → Device Battery** onto a key.
+3. Pick the device in the key's panel, or choose **Several devices** to put more than one on the same key. Text, colors and the ring have their own sections below that.
 
 ## Tidying the system tray
 

@@ -1,6 +1,6 @@
 # OpenDeck HaloBattery
 
-One action, **Device Battery**. Pick a device that [HaloBattery](https://github.com/HeyOkay/HaloBattery) reports and the button shows its battery level. Pressing the button re-reads HaloBattery's readings at once.
+One action, **Device Battery**. Pick a device that [HaloBattery](https://github.com/HeyOkay/HaloBattery) reports and the button shows its battery level. One button can also hold several devices. Pressing the button re-reads HaloBattery's readings at once.
 
 ## Requirements
 
@@ -15,17 +15,65 @@ or use the plugin install-from-file option in OpenDeck with the supplied `.zip`.
 ## Using it
 
 1. In HaloBattery, turn on **Settings → Advanced → status file**.
-2. Drag **OpenDeck HaloBattery → Device Battery** onto a key.
-3. Pick the device in the key's panel.
+2. Drag **HaloBattery → Device Battery** onto a key.
+3. Pick the device, or several, in the key's panel.
+
+### Devices
 
 | Control | What it does |
 | --- | --- |
-| **Device** | Which device the key shows. The list shows every device HaloBattery reports right now, with its level. **First device (automatic)** shows whichever device HaloBattery lists first. A device you picked that isn't reported right now stays selected, marked *(not connected)*, and the key shows it again when it comes back. |
+| **Show** | **One device**, **Several devices** that you tick in a list, or **All devices** HaloBattery reports, including ones you add later. |
+| Device list | Every device HaloBattery reports right now, with its level. **First device (automatic)** shows whichever device HaloBattery lists first. A device you picked that isn't reported right now stays selected, marked *(not connected)*. With several devices, **↑** changes their order. |
+| Name boxes | Type a name to show on this key instead of the device's own. Leave a box empty to use the device's own name. To rename a device everywhere, rename it in HaloBattery. |
 | **Refresh list** | Reads HaloBattery's status file again and refreshes the list. |
-| **Show the device's name on the button** | Draws the name under the ring. Off, the ring fills the key. A title typed into OpenDeck is drawn on top either way. |
-| **Advanced → HaloBattery folder** | Only for the portable version of HaloBattery, which keeps its status file beside `HaloBattery.exe`: enter that folder. Leave it empty for a normal install, which uses `%APPDATA%\HaloBattery`. The line below shows which file is being read. |
+
+With several or all devices, you also choose:
+
+| Control | What it does |
+| --- | --- |
+| **Which device to show** | **Each one in turn**, **The lowest percentage**, **The least time left**, or **The same one until I press the button**. |
+| **When I press the button** | **Go to the next device**, **Go to the lowest percentage**, **Go to the least time left**, or **Only refresh**. Every press also re-reads HaloBattery's status file. |
+| **Seconds...** | How long each device is shown when they take turns. With the lowest percentage or the least time left, how long a device you pressed for stays before the key goes back. |
+| **Skip devices that are switched off** | Leaves out devices that are off or not reported, unless they all are. |
+
+The time left is HaloBattery's own estimate. It appears once HaloBattery has watched a device for a while, and never while the device is charging. Devices without an estimate are left out of **the least time left**. If none has one, the key uses the lowest percentage.
+
+### Text
+
+| Control | What it does |
+| --- | --- |
+| **In the center** | The percentage with or without **%**, the estimated time left (*3d*, *5h* or *45m*; the percentage while there is no estimate), or nothing. |
+| **Show the device's name** | Draws the name **below** or **inside** the ring. Without a name below it, the ring is bigger. A title typed into OpenDeck is drawn on top either way. |
+| **Size** | **Automatic** picks a size that fits, and makes long names smaller before cutting them off. Untick it to choose a size yourself. |
+
+### Colors
+
+| Control | What it does |
+| --- | --- |
+| **Preset** | Fills in all the colors below. You can still change them afterwards. |
+| **Ring color** | **White, with warnings when low** is described under [What the key shows](#what-the-key-shows). **One color** always uses the same color, with the amber and red warnings if you want them. **Changes with the battery level** goes from the *Empty* color, through *Half*, to *Full*. |
+| **Blend the colors along the ring** | Shows a gradient along the ring. Off, the whole ring has the color for the current level. |
+| **Match the ring's current color** | Draws the center text, the device name, or both in the color for the current level. |
+| **Other colors** | The text, the empty part of the ring, and the background. |
+| **Save these colors as a preset** | Adds the colors to the preset list of every key. Saving under the same name again replaces the preset. Keys keep their colors when you change or delete a preset. |
+
+### Ring
+
+| Control | What it does |
+| --- | --- |
+| **Style** | A **ring**, or one that fills **out to the edges of the button** or **in to the center**. |
+| **Thickness** | How thick the ring is. When it fills out to the edges, this makes the circle in the middle smaller or bigger. |
+| **Shape** | Ready-made start and end points: full circles, a gauge and half circles. |
+| **Start**, **End** | Where the ring is empty and where it is full, in degrees: 0 is the top, 90 the right, 180 the bottom and 270 the left. The same start and end make a full circle. |
+| **Go counterclockwise from start to end** | Fills the ring in the other direction. |
+
+### Advanced
+
+**HaloBattery folder** is only for the portable version of HaloBattery, which keeps its status file beside `HaloBattery.exe`: enter that folder. Leave it empty for a normal install, which uses `%APPDATA%\HaloBattery`. The line below it shows which file is being read.
 
 ## What the key shows
+
+With the default colors:
 
 | Key | Meaning |
 | --- | --- |
@@ -39,12 +87,13 @@ or use the plugin install-from-file option in OpenDeck with the supplied `.zip`.
 | Dimmed | HaloBattery's last reading is more than 30 minutes old |
 | ? | HaloBattery reports the device but not a level |
 | **Status file is off** | HaloBattery's status file wasn't found: turn it on in HaloBattery, or set the folder under Advanced |
+| **No devices chosen** | The key is set to several devices, but none is ticked |
 | **HaloBattery not running** | HaloBattery has closed. Start it again. |
 | **Can't read status file** | The file exists but couldn't be read. Check the plugin log. |
 
 ## How it works
 
-When its status file option is on, HaloBattery writes `status.json` (in `%APPDATA%\HaloBattery`, or beside `HaloBattery.exe` in portable mode) after every reading, with each device's name, level, charging and sleep state, and low-battery alert level. HaloBattery documents this file for tools like Rainmeter and Stream Deck.
+When its status file option is on, HaloBattery writes `status.json` (in `%APPDATA%\HaloBattery`, or beside `HaloBattery.exe` in portable mode) after every reading, with each device's name, level, charging and sleep state, estimated time left, and low-battery alert level. HaloBattery documents this file for tools like Rainmeter and Stream Deck.
 
 The plugin checks the file's modification time once a second while a Device Battery key is on screen, reads it when it changes, and redraws a key only when its picture changes. The key pictures are drawn by the plugin as SVG images; none of HaloBattery's artwork is used.
 

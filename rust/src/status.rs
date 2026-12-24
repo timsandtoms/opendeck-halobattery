@@ -31,6 +31,8 @@ pub struct Device {
     pub kind: String,
     pub approx: Option<String>,
     pub low_alert_at: Option<i64>,
+    /// HaloBattery's estimate of the time left; `None` while charging or not known yet.
+    pub seconds_left: Option<i64>,
     pub text: String,
 }
 
@@ -154,6 +156,7 @@ mod tests {
         assert_eq!(status.find("gone", "Headset").unwrap().key, "hs:2");
         assert!(status.find("gone", "nobody").is_none());
         assert_eq!(status.devices[1].level, None);
+        assert_eq!(status.devices[0].seconds_left, Some(3600));
     }
 
     #[test]

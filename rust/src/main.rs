@@ -6,20 +6,24 @@
 //! file that HaloBattery writes. HaloBattery does all the device detection;
 //! this plugin only displays what it reports.
 
+mod look;
+mod pick;
 mod render;
 mod status;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use openaction::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
+use look::Look;
+use pick::{DeviceMode, DeviceRef, Entry, Press, Show, Shown};
 use render::View;
-use status::Reading;
+use status::{Reading, StatusFile};
 
 const ACTION_UUID: &str = "com.github.timsandtoms.opendeck-halobattery.battery";
 
@@ -27,25 +31,55 @@ const ACTION_UUID: &str = "com.github.timsandtoms.opendeck-halobattery.battery";
 /// without saying so. Its quiet mode can poll as rarely as every 5 minutes.
 const STALE_AFTER_SECONDS: i64 = 30 * 60;
 
+/// The name a button shows for a device instead of HaloBattery's.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+struct CustomName {
+    key: String,
+    /// HaloBattery's name for the device, used if the key ever changes.
+    name: String,
+    text: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 struct ButtonSettings {
+    /// Whether the button has one device (the next two fields), several (`devices`) or all.
+    device_mode: DeviceMode,
     /// HaloBattery's key for the device; empty means "the first device".
     device: String,
     /// The device's name when it was picked, used if the key ever changes.
     device_name: String,
+    devices: Vec<DeviceRef>,
+    names: Vec<CustomName>,
+    show: Show,
+    press: Press,
+    /// How long each device is shown, or how long a press holds before `show` takes over again.
+    seconds: f64,
+    /// With more than one device, leave out those that are off or not reported.
+    skip_offline: bool,
     show_name: bool,
     /// Optional path to status.json (or its folder), for portable HaloBattery.
     status_path: String,
+    #[serde(flatten)]
+    look: Look,
 }
 
 impl Default for ButtonSettings {
     fn default() -> Self {
         Self {
+            device_mode: DeviceMode::One,
             device: String::new(),
             device_name: String::new(),
+            devices: vec![],
+            names: vec![],
+            show: Show::Cycle,
+            press: Press::Next,
+            seconds: 10.0,
+            skip_offline: true,
             show_name: true,
             status_path: String::new(),
+            look: Look::default(),
         }
     }
 }
@@ -54,6 +88,8 @@ impl Default for ButtonSettings {
 static BUTTONS: LazyLock<Mutex<HashMap<String, ButtonSettings>>> = LazyLock::new(Default::default);
 /// The image last sent to each button, so unchanged images are not resent.
 static LAST_IMAGE: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+/// Buttons pressed since the refresh loop last looked.
+static PRESSED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 /// Wakes the refresh loop early, e.g. when a button appears or its settings change.
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
 
@@ -103,10 +139,11 @@ impl Action for BatteryAction {
 
     async fn key_up(
         &self,
-        _instance: &Instance,
+        instance: &Instance,
         _settings: &Self::Settings,
     ) -> OpenActionResult<()> {
-        // Pressing the button re-reads the file at once.
+        // Pressing the button re-reads the file at once, and can switch to another device.
+        PRESSED.lock().unwrap().insert(instance.instance_id.clone());
         WAKE.notify_one();
         Ok(())
     }
@@ -172,46 +209,106 @@ struct Cached {
     reading: Reading,
 }
 
-fn view_for<'a>(reading: &'a Reading, settings: &'a ButtonSettings) -> View<'a> {
-    match reading {
-        Reading::Missing => View::Message {
-            line1: "Status file",
-            line2: "is off",
-        },
-        Reading::Unreadable => View::Message {
-            line1: "Can't read",
-            line2: "status file",
-        },
-        Reading::Ok(file) if !file.running => View::Message {
-            line1: "HaloBattery",
-            line2: "not running",
-        },
-        Reading::Ok(file) => match file.find(&settings.device, &settings.device_name) {
-            Some(device) => View::Device {
-                device,
-                show_name: settings.show_name,
-                stale: file
-                    .age_seconds()
-                    .is_some_and(|age| age > STALE_AFTER_SECONDS),
-            },
+/// The name to show for a device: the one typed in the settings panel, else HaloBattery's.
+fn display_name<'a>(
+    settings: &'a ButtonSettings,
+    file: &StatusFile,
+    key: &str,
+    name: &'a str,
+) -> &'a str {
+    settings
+        .names
+        .iter()
+        .find(|n| n.key == key)
+        .or_else(|| {
+            settings.names.iter().find(|n| {
+                !name.is_empty() && n.name == name && !file.devices.iter().any(|d| d.key == n.key)
+            })
+        })
+        .map(|n| n.text.trim())
+        .filter(|text| !text.is_empty())
+        .unwrap_or(name)
+}
+
+fn message<'a>(line1: &'a str, line2: &'a str) -> View<'a> {
+    View::Message { line1, line2 }
+}
+
+fn view_for<'a>(
+    reading: &'a Reading,
+    settings: &'a ButtonSettings,
+    pressed: bool,
+    shown: &mut Option<Shown>,
+    now: Instant,
+) -> View<'a> {
+    let file = match reading {
+        Reading::Missing => return message("Status file", "is off"),
+        Reading::Unreadable => return message("Can't read", "status file"),
+        Reading::Ok(file) if !file.running => return message("HaloBattery", "not running"),
+        Reading::Ok(file) => file,
+    };
+
+    let entry = if settings.device_mode == DeviceMode::One {
+        match file.find(&settings.device, &settings.device_name) {
+            Some(device) => Entry::reported(device),
             None if settings.device.is_empty() && settings.device_name.is_empty() => {
-                View::Message {
-                    line1: "No devices",
-                    line2: "found",
-                }
+                return message("No devices", "found");
             }
-            None => View::DeviceGone {
+            None => Entry {
+                key: &settings.device,
                 name: &settings.device_name,
-                show_name: settings.show_name,
+                device: None,
             },
+        }
+    } else {
+        let mut entries = if settings.device_mode == DeviceMode::All {
+            file.devices.iter().map(Entry::reported).collect()
+        } else if settings.devices.is_empty() {
+            return message("No devices", "chosen");
+        } else {
+            pick::selected(file, &settings.devices)
+        };
+        if entries.is_empty() {
+            return message("No devices", "found");
+        }
+        if settings.skip_offline {
+            entries = pick::skip_offline(entries);
+        }
+        let every = Duration::from_secs_f64(settings.seconds.clamp(2.0, 86400.0));
+        let index = pick::choose(
+            &entries,
+            settings.show,
+            settings.press,
+            every,
+            pressed,
+            shown,
+            now,
+        );
+        entries.swap_remove(index)
+    };
+
+    let name = settings
+        .show_name
+        .then(|| display_name(settings, file, entry.key, entry.name));
+    match entry.device {
+        Some(device) => View::Device {
+            device,
+            name,
+            stale: file
+                .age_seconds()
+                .is_some_and(|age| age > STALE_AFTER_SECONDS),
         },
+        None => View::DeviceGone { name },
     }
 }
 
 /// Re-reads the status file when it changes and updates every visible button.
 async fn refresh_loop() {
     let mut cache: HashMap<PathBuf, Cached> = HashMap::new();
+    // Kept while a button is off screen, so it still shows the same device when you come back.
+    let mut shown: HashMap<String, Option<Shown>> = HashMap::new();
     loop {
+        let pressed = std::mem::take(&mut *PRESSED.lock().unwrap());
         let buttons: Vec<(String, ButtonSettings)> = BUTTONS
             .lock()
             .unwrap()
@@ -240,7 +337,14 @@ async fn refresh_loop() {
                     },
                 );
             }
-            let image = render::data_url(&view_for(&cache[path].reading, settings));
+            let view = view_for(
+                &cache[path].reading,
+                settings,
+                pressed.contains(id),
+                shown.entry(id.clone()).or_default(),
+                Instant::now(),
+            );
+            let image = render::data_url(&view, &settings.look);
 
             let changed = LAST_IMAGE.lock().unwrap().get(id) != Some(&image);
             if changed && let Some(instance) = get_instance(id.clone()).await {
@@ -285,7 +389,7 @@ async fn main() -> OpenActionResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use status::{Device, StatusFile};
+    use status::Device;
 
     #[test]
     fn settings_default_and_camel_case() {
@@ -297,37 +401,136 @@ mod tests {
         assert!(!s.show_name);
     }
 
+    /// Buttons saved by version 1.0.0 must keep working and keep their look.
+    #[test]
+    fn old_settings_keep_their_look() {
+        let s: ButtonSettings = serde_json::from_str(
+            r#"{"device":"k","deviceName":"N","showName":true,"statusPath":""}"#,
+        )
+        .unwrap();
+        assert_eq!(s.look, Look::default());
+        assert_eq!(s.device_mode, DeviceMode::One);
+    }
+
+    /// The settings panel's names and values, as it sends them.
+    #[test]
+    fn reads_every_setting() {
+        let s: ButtonSettings = serde_json::from_str(
+            r##"{"deviceMode":"several","devices":[{"key":"a","name":"A"}],
+                "names":[{"key":"a","name":"A","text":"Mouse"}],"show":"soonest","press":"lowest",
+                "seconds":5,"skipOffline":false,"colorMode":"level","color":"#112233","warnLow":true,
+                "colorEmpty":"#000001","colorHalf":"#000002","colorFull":"#000003","gradient":false,
+                "colorNumber":true,"colorName":true,"numberColor":"#000004","nameColor":"#000005",
+                "trackColor":"#000006","backgroundColor":"#000007","ringStyle":"outward","ringWidth":14,
+                "startAngle":225,"endAngle":135,"counterclockwise":true,"centerText":"number",
+                "numberSize":40,"nameSize":20,"namePosition":"inside"}"##,
+        )
+        .unwrap();
+        let expected = ButtonSettings {
+            device_mode: DeviceMode::Several,
+            devices: vec![DeviceRef {
+                key: "a".into(),
+                name: "A".into(),
+            }],
+            names: vec![CustomName {
+                key: "a".into(),
+                name: "A".into(),
+                text: "Mouse".into(),
+            }],
+            show: Show::Soonest,
+            press: Press::Lowest,
+            seconds: 5.0,
+            skip_offline: false,
+            look: Look {
+                color_mode: look::ColorMode::Level,
+                color: "#112233".into(),
+                warn_low: true,
+                color_empty: "#000001".into(),
+                color_half: "#000002".into(),
+                color_full: "#000003".into(),
+                gradient: false,
+                color_number: true,
+                color_name: true,
+                number_color: "#000004".into(),
+                name_color: "#000005".into(),
+                track_color: "#000006".into(),
+                background_color: "#000007".into(),
+                ring_style: look::RingStyle::Outward,
+                ring_width: 14.0,
+                start_angle: 225.0,
+                end_angle: 135.0,
+                counterclockwise: true,
+                center_text: look::CenterText::Number,
+                number_size: 40.0,
+                name_size: 20.0,
+                name_position: look::NamePosition::Inside,
+            },
+            ..Default::default()
+        };
+        assert_eq!(s, expected);
+    }
+
+    fn view<'a>(reading: &'a Reading, settings: &'a ButtonSettings) -> View<'a> {
+        view_for(reading, settings, false, &mut None, Instant::now())
+    }
+
     #[test]
     fn views() {
         let settings = ButtonSettings::default();
         assert!(matches!(
-            view_for(&Reading::Missing, &settings),
+            view(&Reading::Missing, &settings),
             View::Message {
                 line2: "is off",
                 ..
             }
         ));
-        let file = StatusFile {
+        let device = |key: &str, name: &str, level| Device {
+            key: key.into(),
+            name: name.into(),
+            level: Some(level),
+            online: true,
+            ..Default::default()
+        };
+        let reading = Reading::Ok(StatusFile {
             running: true,
             updated_unix: None,
-            devices: vec![Device {
-                key: "a".into(),
-                name: "A".into(),
-                level: Some(50),
-                online: true,
-                ..Default::default()
-            }],
+            devices: vec![device("a", "A", 50), device("b", "B", 10)],
+        });
+        let name_of = |settings: &ButtonSettings| match view(&reading, settings) {
+            View::Device { name, .. } => name.map(str::to_owned),
+            _ => panic!("no device"),
         };
-        let reading = Reading::Ok(file);
-        assert!(matches!(view_for(&reading, &settings), View::Device { .. }));
+        assert_eq!(name_of(&settings).unwrap(), "A");
         let gone = ButtonSettings {
-            device: "b".into(),
-            device_name: "B".into(),
+            device: "c".into(),
+            device_name: "C".into(),
             ..Default::default()
         };
         assert!(matches!(
-            view_for(&reading, &gone),
-            View::DeviceGone { name: "B", .. }
+            view(&reading, &gone),
+            View::DeviceGone { name: Some("C") }
+        ));
+
+        let mut all = ButtonSettings {
+            device_mode: DeviceMode::All,
+            show: Show::Lowest,
+            names: vec![CustomName {
+                key: "old key".into(),
+                name: "B".into(),
+                text: " Mouse ".into(),
+            }],
+            ..Default::default()
+        };
+        assert_eq!(name_of(&all).unwrap(), "Mouse");
+        all.show_name = false;
+        assert_eq!(name_of(&all), None);
+        all.device_mode = DeviceMode::Several;
+        assert!(matches!(
+            view(&reading, &all),
+            View::Message {
+                line2: "chosen",
+                ..
+            }
         ));
     }
 }
