@@ -74,9 +74,26 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .device-row > input[type="text"] { flex: 1 1 140px; width: auto; }
 .device-row > .move { flex: none; width: 16px; }
 
-.level { display: flex; align-items: center; gap: 8px; }
+/* The color bar. The padding leaves room for markers at both ends. */
+#level-bar { padding: 0 12px 36px; cursor: copy; touch-action: none; user-select: none; }
+#level-bar.full { cursor: default; }
+#level-track { position: relative; height: 26px; border: 1px solid var(--line); border-radius: var(--radius); }
+.marker {
+  position: absolute; top: 18px; width: 16px; height: 20px; margin-left: -8px; padding: 0; cursor: ew-resize;
+  border: 2px solid var(--text); border-radius: 4px; box-shadow: 0 0 0 1px var(--bg);
+}
+.marker::after {
+  content: attr(data-at); position: absolute; top: 18px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 11px;
+}
+.marker.selected { z-index: 1; border-color: var(--accent); }
+.marker.selected::after { color: var(--text); font-weight: 600; }
+
+.level { display: flex; align-items: center; gap: 8px; padding: 3px 5px; border: 1px solid transparent; border-radius: var(--radius); }
+#levels { row-gap: 2px; }
+.level.selected { border-color: var(--line); background: var(--panel); }
 .level > .check { margin: 0; }
-.level > .link { margin-left: 4px; font-size: 15px; }
+.level > .link { min-width: 20px; font-size: 17px; line-height: 1; }
+.level > .link:disabled { color: var(--line); cursor: default; }
 
 .button {
   flex: none; min-height: 30px; padding: 4px 12px; color: var(--text); background: var(--panel);

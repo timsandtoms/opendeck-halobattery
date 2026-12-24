@@ -62,6 +62,8 @@ With **Changes with the battery level**, you make a list of 2 to 12 levels, each
 
 | Control | What it does |
 | --- | --- |
+| Color bar | Shows the colors from 100% to 0%. Click anywhere on it to add a level there, which starts with the color the blend has at that point. Drag a marker to move a level, also past other levels, or select it and use the arrow keys. Moving one switches **Percentages** to **Choose them myself**. |
+| Level list | The color, percentage and **Flash** setting of each level. **+** adds a level between that one and the next, and **×** removes it. |
 | **Between levels** | **Blend from one color to the next**, or **Keep each color until the next level**: with green at 100% and yellow at 20%, the ring is green down to 21% and yellow from 20%. |
 | **Percentages** | **Evenly spaced** works them out for you: four levels are at 100, 67, 33 and 0% when blending. When keeping each color, each gets an equal share: 100, 75, 50 and 25%. **Choose them myself** lets you type them. |
 | **Flash** | Makes the ring flash from that level's percentage down to the next lower level. A device that is charging, asleep or switched off doesn't flash. |

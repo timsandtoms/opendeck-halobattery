@@ -333,53 +333,147 @@ function setLevels(levels, other = {}) {
   set({ ...other, colorLevels: now.levelSpacing === 'even' ? spaced(levels, now.levelSteps) : sorted });
 }
 
-function levelRow(level, index, count) {
-  const row = document.createElement('div');
-  row.className = 'level';
-  // Changes that leave the list as it is don't rebuild it, or the color picker would close.
-  const change = (changes) => {
-    const levels = get('colorLevels').map((l, i) => (i === index ? { ...l, ...changes } : l));
-    levelsShown = levelState(levels);
-    set({ colorLevels: levels });
-  };
-  const input = (type, label) => {
+// The color between two others: t = 0 is the first, 1 the second.
+function mix(a, b, t) {
+  const part = (color, i) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return '#' + [0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * t).toString(16).padStart(2, '0')).join('');
+}
+
+// Adds a level at a percentage, in the color the blend has there.
+function addLevel(at) {
+  const levels = get('colorLevels');
+  if (levels.length >= MOST_LEVELS) return;
+  const next = levels.findIndex((l) => l.at < at);
+  const index = next < 0 ? levels.length : next;
+  const lower = levels[index];
+  const upper = levels[index - 1];
+  const color = upper && lower ? mix(lower.color, upper.color, (at - lower.at) / (upper.at - lower.at)) : (upper || lower).color;
+  insertLevel(index, { at, color, flash: (upper || lower).flash });
+}
+
+function insertLevel(index, level) {
+  const levels = get('colorLevels');
+  setLevels([...levels.slice(0, index), level, ...levels.slice(index)]);
+  levelParts[index].color.focus();
+}
+
+// The percentage for a new level after this one, or null if there is no room.
+function roomAfter(index) {
+  const levels = get('colorLevels');
+  if (levels.length >= MOST_LEVELS) return null;
+  const { at } = levels[index];
+  const below = levels[index + 1];
+  if (get('levelSpacing') === 'even') return below ? (at + below.at) / 2 : at;
+  if (!below) return at > 0 ? Math.floor(at / 2) : null;
+  return at - below.at > 1 ? Math.round((at + below.at) / 2) : null;
+}
+
+let levelParts = []; // for each level: { row, marker, color, at, add }
+
+// Changes one level without rebuilding the list, or the color picker would close and a drag would stop.
+function changeLevel(index, changes) {
+  const levels = get('colorLevels').map((l, i) => (i === index ? { ...l, ...changes } : l));
+  levelsShown = levelState(levels);
+  set({ colorLevels: levels });
+}
+
+// Puts the levels in order after one was moved or typed.
+function sortLevels() {
+  const levels = get('colorLevels');
+  if (levels.every((l, i) => i === 0 || levels[i - 1].at >= l.at)) return;
+  const selected = levels[levelParts.findIndex((p) => p.row.classList.contains('selected'))];
+  setLevels(levels);
+  if (selected) selectLevel(get('colorLevels').findIndex((l) => l.at === selected.at && l.color === selected.color));
+}
+
+function selectLevel(index) {
+  levelParts.forEach(({ row, marker }, i) => {
+    row.classList.toggle('selected', i === index);
+    marker.classList.toggle('selected', i === index);
+  });
+}
+
+function buildLevel(level, index, count) {
+  const label = (text) => text + ', level ' + (index + 1);
+  const input = (type, text) => {
     const i = document.createElement('input');
     i.type = type;
-    i.setAttribute('aria-label', label + ', level ' + (index + 1));
+    i.setAttribute('aria-label', label(text));
     return i;
+  };
+  const button = (text, title, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'link';
+    b.textContent = text;
+    b.title = title;
+    b.setAttribute('aria-label', label(title));
+    b.addEventListener('click', onClick);
+    return b;
   };
 
   const color = input('color', 'Color');
-  color.value = level.color;
-  color.addEventListener('input', () => change({ color: color.value }));
+  color.addEventListener('input', () => changeLevel(index, { color: color.value }));
 
   const at = input('number', 'Percentage');
-  Object.assign(at, { min: 0, max: 100, value: level.at, disabled: get('levelSpacing') === 'even' });
-  at.addEventListener('input', () => { if (at.value !== '' && at.validity.valid) change({ at: Number(at.value) }); });
-  // Sort when done typing.
+  Object.assign(at, { min: 0, max: 100, disabled: get('levelSpacing') === 'even' });
+  at.addEventListener('input', () => { if (at.value !== '' && at.validity.valid) changeLevel(index, { at: Number(at.value) }); });
   at.addEventListener('change', () => {
-    levelsShown = '';
-    setLevels(get('colorLevels'));
+    at.value = get('colorLevels')[index].at;
+    sortLevels();
   });
 
   const flashLabel = document.createElement('label');
   flashLabel.className = 'check';
   const flash = input('checkbox', 'Flash');
   flash.checked = level.flash;
-  flash.addEventListener('input', () => change({ flash: flash.checked }));
+  flash.addEventListener('input', () => changeLevel(index, { flash: flash.checked }));
   flashLabel.append(flash, ' Flash');
 
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'link';
-  remove.textContent = '×';
-  remove.title = 'Remove';
-  remove.setAttribute('aria-label', 'Remove level ' + (index + 1));
-  remove.hidden = count <= 2;
-  remove.addEventListener('click', () => setLevels(get('colorLevels').filter((_, i) => i !== index)));
+  const add = button('+', 'Add a level after this one', () => {
+    const levels = get('colorLevels');
+    const below = levels[index + 1];
+    insertLevel(index + 1, {
+      at: roomAfter(index),
+      color: below ? mix(levels[index].color, below.color, 0.5) : levels[index].color,
+      flash: levels[index].flash,
+    });
+  });
+  const remove = button('×', 'Remove this level', () => setLevels(get('colorLevels').filter((_, i) => i !== index)));
+  remove.disabled = count <= 2;
 
-  row.append(color, at, '%', flashLabel, remove);
-  return row;
+  const row = document.createElement('div');
+  row.className = 'level';
+  row.append(color, at, '%', flashLabel, add, remove);
+  row.addEventListener('focusin', () => selectLevel(index));
+
+  const marker = document.createElement('button');
+  marker.type = 'button';
+  marker.className = 'marker';
+  marker.setAttribute('role', 'slider');
+  marker.setAttribute('aria-label', label('Percentage'));
+  marker.setAttribute('aria-valuemin', 0);
+  marker.setAttribute('aria-valuemax', 100);
+  marker.addEventListener('focus', () => selectLevel(index));
+  marker.addEventListener('blur', () => { if (!drag) sortLevels(); });
+  marker.addEventListener('keydown', (event) => {
+    // The bar runs from 100% on the left to 0% on the right.
+    const step = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    moveLevel(index, get('colorLevels')[index].at + step);
+    levelParts[index].marker.focus();
+  });
+  return { row, marker, color, at, add };
+}
+
+// Moves a level by hand, so the percentages are no longer evenly spaced.
+function moveLevel(index, at) {
+  if (get('levelSpacing') === 'even') {
+    set({ levelSpacing: 'exact' });
+    selectLevel(index);
+  }
+  changeLevel(index, { at: Math.min(100, Math.max(0, Math.round(at))) });
 }
 
 // What the list has to be rebuilt for.
@@ -388,32 +482,84 @@ const levelState = (levels) => JSON.stringify([levels, get('levelSpacing'), colo
 function showLevels() {
   const levels = get('colorLevels');
   const steps = get('levelSteps');
+  const even = get('levelSpacing') === 'even';
+  const full = levels.length >= MOST_LEVELS;
   $('level-steps').value = steps ? 'steps' : 'blend';
-  $('level-add').disabled = levels.length >= MOST_LEVELS;
   $('flash-options').hidden = !levels.some((l) => l.flash);
+  $('level-bar').classList.toggle('full', full);
+  $('level-bar-hint').textContent = (full ? 'This is the most levels a button can have.' : 'Click the bar to add a level there, or + to add one after another.')
+    + (even ? ' Drag a marker to choose the percentages yourself.' : ' Drag a marker to move a level.');
   $('level-hint').textContent = (steps
     ? 'Each color starts at its percentage and stays until the next lower one.'
     : 'The colors blend from each percentage to the next.')
     + ' Flash starts at a level’s percentage and lasts until the next lower level.';
-  if (levelsShown === levelState(levels)) return;
-  levelsShown = levelState(levels);
-  $('levels').replaceChildren(...levels.map((l, i) => levelRow(l, i, levels.length)));
+
+  if (levelsShown !== levelState(levels)) {
+    levelsShown = levelState(levels);
+    levelParts = levels.map((l, i) => buildLevel(l, i, levels.length));
+    $('levels').replaceChildren(...levelParts.map((p) => p.row));
+    $('level-track').replaceChildren(...levelParts.map((p) => p.marker));
+  }
+  levels.forEach((level, i) => {
+    const { marker, color, at, add } = levelParts[i];
+    marker.style.left = (100 - level.at) + '%';
+    marker.style.background = level.color;
+    marker.dataset.at = level.at;
+    marker.setAttribute('aria-valuenow', level.at);
+    color.value = level.color;
+    if (at !== document.activeElement) at.value = level.at;
+    add.disabled = roomAfter(i) === null;
+  });
+
+  // Levels can be out of order while one is being dragged past another.
+  const sorted = [...levels].sort((x, y) => y.at - x.at);
+  const stops = sorted.map((l, i) => {
+    const start = i === 0 ? 0 : 100 - l.at;
+    const end = i === sorted.length - 1 ? 100 : 100 - sorted[i + 1].at;
+    return steps ? `${l.color} ${start}% ${end}%` : `${l.color} ${100 - l.at}%`;
+  });
+  $('level-track').style.background = `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
 $('level-steps').addEventListener('change', (event) => setLevels(get('colorLevels'), { levelSteps: event.target.value === 'steps' }));
 $('level-spacing').addEventListener('change', () => setLevels(get('colorLevels')));
-$('level-add').addEventListener('click', () => {
-  const levels = get('colorLevels');
-  const last = levels[levels.length - 1];
-  // Split the widest gap, so the new level has room.
-  let gap = 0;
-  for (let i = 1; i < levels.length - 1; i++) {
-    if (levels[i].at - levels[i + 1].at > levels[gap].at - levels[gap + 1].at) gap = i;
-  }
-  const between = Math.round((levels[gap].at + levels[gap + 1].at) / 2);
-  if (get('levelSpacing') === 'even') setLevels([...levels, { ...last }]);
-  else setLevels([...levels.slice(0, gap + 1), { ...levels[gap + 1], at: between, flash: false }, ...levels.slice(gap + 1)]);
+
+let drag = null; // { index, x, moved } while the mouse is down on the bar; no index when not on a marker
+
+function barPercentage(event) {
+  const track = $('level-track').getBoundingClientRect();
+  return Math.min(100, Math.max(0, Math.round(100 - (100 * (event.clientX - track.left)) / track.width)));
+}
+
+$('level-bar').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const index = levelParts.findIndex((p) => p.marker === event.target);
+  // Keep getting the mouse's moves when it leaves the bar.
+  $('level-bar').setPointerCapture(event.pointerId);
+  drag = { index, x: event.clientX, moved: false };
+  if (index >= 0) levelParts[index].marker.focus();
 });
+$('level-bar').addEventListener('pointermove', (event) => {
+  // A click with a small wobble isn't a drag.
+  if (!drag || (!drag.moved && Math.abs(event.clientX - drag.x) < 4)) return;
+  drag.moved = true;
+  if (drag.index >= 0) moveLevel(drag.index, barPercentage(event));
+});
+function endDrag(event) {
+  if (!drag) return;
+  const { index, moved } = drag;
+  drag = null;
+  if (index >= 0) sortLevels();
+  else if (!moved && event.type === 'pointerup') {
+    const at = barPercentage(event);
+    const existing = get('colorLevels').findIndex((l) => l.at === at);
+    if (existing >= 0) levelParts[existing].color.focus();
+    else addLevel(at);
+  }
+}
+$('level-bar').addEventListener('pointerup', endDrag);
+$('level-bar').addEventListener('pointercancel', endDrag);
 
 // ---- Presets ----
 
