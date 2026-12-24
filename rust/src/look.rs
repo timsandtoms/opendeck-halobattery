@@ -48,6 +48,7 @@ pub enum CenterText {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum NamePosition {
+    Above,
     Below,
     Inside,
 }
@@ -138,7 +139,7 @@ pub struct Look {
     pub number_size: f64,
     pub name_size: f64,
     pub name_position: NamePosition,
-    /// In the styles that reach the edges, also fill the space behind a name below the ring.
+    /// In the styles that reach the edges, also fill the space behind a name above or below the ring.
     pub name_overlap: bool,
 }
 

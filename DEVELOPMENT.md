@@ -16,8 +16,9 @@ All commands are run from the root of the repo (the folder with `README.md` in i
 - In `ui/`, `battery.js` runs the settings page and `presets.js` lists the built-in color presets and ring shapes. The defaults in `battery.js` must match the ones in `main.rs` and `look.rs`.
 - Settings that were never changed aren't saved, so changing a default changes the keys people already have. Renaming a setting makes keys forget it. `colorEmpty`, `colorHalf` and `colorFull` are from 1.0.0-beta.2, before there was a list of levels, and are still read for keys and presets saved by it.
 - Presets that users save are in OpenDeck's settings for the whole plugin: `%appdata%\opendeck\settings\com.github.timsandtoms.opendeck-halobattery.sdPlugin.json`.
+- `THIRD-PARTY-LICENSES.txt` in the plugin folder has the licenses of the Rust libraries in the program. After adding a library or changing a version (`cargo add`, `cargo update`), run `node scripts/licenses.js` to update it. CI fails if you forget.
 - `scripts/` are small Node.js helpers for building and releasing. Node is only needed on your computer for these, never by users.
-- `docs/preview` and `docs/looks` are the pictures at the top of the README, each as SVG and PNG. To redraw the example keys, run `cargo test --manifest-path rust/Cargo.toml write_previews -- --ignored`; the SVGs land in `rust/target/previews/`.
+- `docs/preview` and `docs/looks` are the pictures at the top of the README, each as SVG and PNG. To redraw the example keys, run `cargo test --manifest-path rust/Cargo.toml write_previews -- --ignored`; the SVGs land in `rust/target/previews/`. The two pictures are seven of those side by side.
 
 The plugin is Windows only, because HaloBattery is.
 
@@ -90,6 +91,8 @@ It updates the version in `manifest.json`, `rust/Cargo.toml` and `rust/Cargo.loc
 ```
 git push --follow-tags
 ```
+
+This also pushes any older tags you haven't pushed yet. GitHub ignores a push with more than three tags, so nothing would be published.
 
 Then watch the **Actions** tab on GitHub. The Release run takes about 5 minutes. When it is green, the new release and its zip appear on the Releases page.
 

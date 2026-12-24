@@ -179,10 +179,11 @@ fn device_body(
     }
 
     if device.asleep && device.online {
-        // A small "z" in the corner marks a sleeping device.
+        // A small "z" in a corner without a name marks a sleeping device.
+        let above = has_name && look.name_position == NamePosition::Above;
         s += &shape.text(
             128.0,
-            26.0,
+            if above { 134.0 } else { 26.0 },
             22.0,
             700,
             valid(&look.colors.number_color, WHITE),
@@ -243,7 +244,7 @@ struct Shape<'a> {
     /// The ring's outer and inner radius.
     outer: f64,
     inner: f64,
-    /// The height that the styles reaching the edges fill, normally ending above the name.
+    /// The height that the styles reaching the edges fill, normally all but the name's.
     height: f64,
     name_size: f64,
     text_scale: f64,
@@ -251,16 +252,17 @@ struct Shape<'a> {
 
 impl<'a> Shape<'a> {
     fn new(look: &'a Look, has_name: bool) -> Self {
-        let below = has_name && look.name_position == NamePosition::Below;
+        let above = look.name_position == NamePosition::Above;
+        let outside = has_name && look.name_position != NamePosition::Inside;
         let name_size = if look.name_size > 0.0 {
             look.name_size.clamp(8.0, 40.0)
-        } else if below {
+        } else if outside {
             18.0
         } else {
             15.0
         };
         let to_edges = matches!(look.ring_style, RingStyle::Outward | RingStyle::Both);
-        let (mut cy, outer, height) = if below && !(to_edges && look.name_overlap) {
+        let (mut cy, outer, height) = if outside && !(to_edges && look.name_overlap) {
             // A name bigger than the usual 18 pixels pushes the ring up and makes it smaller.
             let extra = (name_size - 18.0).max(0.0);
             (60.0 - extra / 2.0, 49.5 - extra / 2.0, 114.0 - extra)
@@ -269,6 +271,10 @@ impl<'a> Shape<'a> {
         };
         if to_edges {
             cy = height / 2.0;
+        }
+        if above {
+            // The same, upside down.
+            cy = SIZE - cy;
         }
         let inner = outer - look.ring_width.clamp(2.0, 30.0);
         let room = match look.ring_style {
@@ -296,7 +302,12 @@ impl<'a> Shape<'a> {
         );
         if matches!(self.look.ring_style, RingStyle::Outward | RingStyle::Both) {
             format!(
-                r#"<clipPath id="key"><rect width="{SIZE}" height="{}"/></clipPath><g clip-path="url(#key)">{group}</g>"#,
+                r#"<clipPath id="key"><rect y="{}" width="{SIZE}" height="{}"/></clipPath><g clip-path="url(#key)">{group}</g>"#,
+                if self.look.name_position == NamePosition::Above {
+                    SIZE - self.height
+                } else {
+                    0.0
+                },
                 self.height
             )
         } else {
@@ -408,13 +419,15 @@ impl<'a> Shape<'a> {
             ),
             None => escape(text),
         };
-        // Baseline offset that visually centres digits for these fonts.
+        // Baseline offset that visually centers digits for these fonts.
         self.text(CX, y + size * 0.36, size, 700, color, &content)
     }
 
     fn name_text(&self, name: &str, color: &str) -> String {
         let (y, room, smallest) = if self.look.name_position == NamePosition::Below {
             (134.0, 138.0, 13.0)
+        } else if self.look.name_position == NamePosition::Above {
+            (5.0 + 0.76 * self.name_size, 138.0, 13.0)
         } else {
             // The width of the circle at the bottom of the text.
             let radius = if matches!(self.look.ring_style, RingStyle::Inward | RingStyle::Both) {
@@ -589,6 +602,21 @@ mod tests {
             ..Default::default()
         };
         assert!(draw(&device, &look).contains("font-size=\"24\""));
+    }
+
+    #[test]
+    fn name_above_mirrors_below() {
+        let mut look = Look {
+            ring_style: RingStyle::Outward,
+            name_position: NamePosition::Above,
+            ..Default::default()
+        };
+        let above = Shape::new(&look, true);
+        assert_eq!((above.cy, above.height), (SIZE - 57.0, 114.0));
+        // Without a name, the position doesn't matter.
+        assert_eq!(Shape::new(&look, false).cy, 72.0);
+        look.ring_style = RingStyle::Ring;
+        assert_eq!(Shape::new(&look, true).cy, SIZE - 60.0);
     }
 
     #[test]
@@ -863,6 +891,38 @@ mod tests {
                 Look {
                     ring_style: RingStyle::Outward,
                     name_overlap: true,
+                    ..level.clone()
+                },
+            ),
+            (
+                "above",
+                Look {
+                    name_position: NamePosition::Above,
+                    ..level.clone()
+                },
+            ),
+            (
+                "outward-above",
+                Look {
+                    name_position: NamePosition::Above,
+                    ring_style: RingStyle::Outward,
+                    ..level.clone()
+                },
+            ),
+            (
+                "both-above",
+                Look {
+                    name_position: NamePosition::Above,
+                    ring_style: RingStyle::Both,
+                    name_overlap: true,
+                    ..level.clone()
+                },
+            ),
+            (
+                "big-above",
+                Look {
+                    name_position: NamePosition::Above,
+                    name_size: 30.0,
                     ..level.clone()
                 },
             ),

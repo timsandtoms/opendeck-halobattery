@@ -21,6 +21,8 @@ jobs:
       - name: Unit tests
         working-directory: rust
         run: cargo test --locked
+      - name: Library licenses are listed
+        run: node scripts/licenses.js --check
 
   check:
     runs-on: ubuntu-latest

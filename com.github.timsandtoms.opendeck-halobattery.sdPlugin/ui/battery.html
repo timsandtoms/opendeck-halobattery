@@ -93,6 +93,7 @@
       <div>
         <label for="name-position">Name position</label>
         <select id="name-position" data-setting="namePosition">
+          <option value="above">Above the ring</option>
           <option value="below">Below the ring</option>
           <option value="inside">Inside the ring</option>
         </select>
@@ -127,11 +128,11 @@
     </div>
 
     <div id="color-options">
-      <div class="fields">
-        <div>
-          <label for="preset">Preset</label>
-          <select id="preset"></select>
-        </div>
+      <p class="label" id="presets-label">Presets</p>
+      <div id="presets" role="group" aria-labelledby="presets-label"></div>
+      <button type="button" id="preset-delete" class="link" hidden></button>
+
+      <div class="fields gap">
         <div>
           <label for="color-mode">Ring color</label>
           <select id="color-mode" data-setting="colorMode">
@@ -142,6 +143,8 @@
         </div>
         <div class="line" data-mode="single"><label for="color">Color</label><input type="color" id="color" data-setting="color"></div>
       </div>
+      <!-- What the ring looks like from 100% to 0%, for the modes without the color bar below -->
+      <div id="color-preview" class="gap"></div>
       <label class="check" data-mode="single"><input type="checkbox" data-setting="warnLow"> <span>Still turn amber and red when the battery is low</span></label>
 
       <div data-mode="level">
@@ -201,7 +204,6 @@
           </div>
         </div>
       </div>
-      <button type="button" id="preset-delete" class="link" hidden></button>
       <p class="hint">Your presets are available on every button. Changing or deleting one doesn&#8217;t change buttons that already
         use its colors.</p>
     </div>

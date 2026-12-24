@@ -196,7 +196,7 @@ async fn send_status_to_inspector(
     let path = status::resolve_path(&settings.status_path);
     let (state, devices) = match status::read(&path) {
         Reading::Missing => ("missing", vec![]),
-        Reading::Unreadable => ("unreadable", vec![]),
+        Reading::Unreadable(_) => ("unreadable", vec![]),
         Reading::Ok(file) => (
             if file.running { "ok" } else { "not_running" },
             file.devices
@@ -215,7 +215,7 @@ async fn send_status_to_inspector(
         .await
 }
 
-/// The latest reading of one status file, kept until the file changes.
+/// The latest reading of one status file, kept until the file changes if it could be read.
 struct Cached {
     modified: Option<SystemTime>,
     reading: Reading,
@@ -279,7 +279,7 @@ fn view_for<'a>(
     let message = |line1, line2| (message(line1, line2), Cow::Borrowed(&settings.look));
     let file = match reading {
         Reading::Missing => return message("Status file", "is off"),
-        Reading::Unreadable => return message("Can't read", "status file"),
+        Reading::Unreadable(_) => return message("Can't read", "status file"),
         Reading::Ok(file) if !file.running => return message("HaloBattery", "not running"),
         Reading::Ok(file) => file,
     };
@@ -376,17 +376,24 @@ async fn refresh_loop() {
 
         for ((id, settings), path) in buttons.iter().zip(paths.iter()) {
             let modified = status::modified(path);
-            let stale_cache = cache
-                .get(path)
-                .is_none_or(|c| c.modified != modified || modified.is_none());
-            if stale_cache {
-                cache.insert(
-                    path.clone(),
-                    Cached {
-                        modified,
-                        reading: status::read(path),
-                    },
-                );
+            // Try again while the file can't be read, even if it doesn't change.
+            let keep = cache.get(path).is_some_and(|c| {
+                c.modified == modified
+                    && modified.is_some()
+                    && !matches!(c.reading, Reading::Unreadable(_))
+            });
+            if !keep {
+                let reading = status::read(path);
+                if let Reading::Unreadable(reason) = &reading {
+                    // Once for each problem, not every second.
+                    let known = cache.get(path).is_some_and(
+                        |c| matches!(&c.reading, Reading::Unreadable(old) if old == reason),
+                    );
+                    if !known {
+                        log::warn!("Could not read {}: {reason}", path.display());
+                    }
+                }
+                cache.insert(path.clone(), Cached { modified, reading });
             }
             let (view, look) = view_for(
                 &cache[path].reading,

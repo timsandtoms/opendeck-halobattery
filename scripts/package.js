@@ -121,6 +121,7 @@ try {
   const staged = path.join(stage, pluginDir);
   const bins = programs();
   fs.cpSync(path.join(root, pluginDir), staged, { recursive: true, filter: (src) => path.basename(src) !== 'node_modules' && src !== path.join(root, pluginDir, 'bin') });
+  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(staged, 'LICENSE'));
   fs.mkdirSync(path.join(staged, 'bin'));
   for (const b of bins) fs.copyFileSync(b.full, path.join(staged, 'bin', b.name));
 

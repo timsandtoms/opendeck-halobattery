@@ -5,18 +5,19 @@ One action, **Device Battery**. Pick a device that [HaloBattery](https://github.
 ## Requirements
 
 * OpenDeck on Windows 10 or newer (64-bit). Nothing else to install.
-* HaloBattery running, with **Settings → Advanced → status file** turned on
+* HaloBattery 2.0 or newer, running, with **Settings → Advanced → Status file for other apps** turned on
 
 ## Install
 
-Copy the `com.github.timsandtoms.opendeck-halobattery.sdPlugin` folder from a release zip (it includes the `bin` folder with the program) into OpenDeck's `plugins` folder (`%appdata%\opendeck\plugins\`) and restart OpenDeck,
-or use the plugin install-from-file option in OpenDeck with the supplied `.zip`.
+In OpenDeck, open **Plugins**, choose **Install from file** and pick the release zip. Installing a newer version the same way keeps your buttons and their settings.
+
+To install it by hand instead, unzip the `com.github.timsandtoms.opendeck-halobattery.sdPlugin` folder into `%appdata%\opendeck\plugins\` and restart OpenDeck.
 
 ## Using it
 
-1. In HaloBattery, turn on **Settings → Advanced → status file**.
-2. Drag **HaloBattery → Device Battery** onto a key.
-3. Pick the device, or several, in the key's panel.
+1. In HaloBattery, turn on **Settings → Advanced → Status file for other apps**.
+2. Drag **HaloBattery → Device Battery** onto a button.
+3. Pick the device, or several, in the button's panel.
 
 ### Devices
 
@@ -24,7 +25,7 @@ or use the plugin install-from-file option in OpenDeck with the supplied `.zip`.
 | --- | --- |
 | **Show** | **One device**, **Several devices** that you tick in a list, or **All devices** HaloBattery reports, including ones you add later. |
 | Device list | Every device HaloBattery reports right now, with its level. **First device (automatic)** shows whichever device HaloBattery lists first. A device you picked that isn't reported right now stays selected, marked *(not connected)*. With several devices, **↑** changes their order. |
-| Name boxes | Type a name to show on this key instead of the device's own. Leave a box empty to use the device's own name. To rename a device everywhere, rename it in HaloBattery. |
+| Name boxes | Type a name to show on this button instead of the device's own. Leave a box empty to use the device's own name. To rename a device everywhere, rename it in HaloBattery. |
 | **Refresh list** | Reads HaloBattery's status file again and refreshes the list. |
 
 With several or all devices, you also choose:
@@ -33,36 +34,36 @@ With several or all devices, you also choose:
 | --- | --- |
 | **Which device to show** | **Each one in turn**, **The lowest percentage**, **The least time left**, or **The same one until I press the button**. |
 | **When I press the button** | **Go to the next device**, **Go to the lowest percentage**, **Go to the least time left**, or **Only refresh**. Every press also re-reads HaloBattery's status file. |
-| **Seconds...** | How long each device is shown when they take turns. With the lowest percentage or the least time left, how long a device you pressed for stays before the key goes back. |
+| **Seconds...** | How long each device is shown when they take turns. With the lowest percentage or the least time left, how long a device you pressed for stays before the button goes back. |
 | **Skip devices that are switched off** | Leaves out devices that are off or not reported, unless they all are. |
 
-The time left is HaloBattery's own estimate. It appears once HaloBattery has watched a device for a while, and never while the device is charging. Devices without an estimate are left out of **the least time left**. If none has one, the key uses the lowest percentage.
+The time left is HaloBattery's own estimate. It appears once HaloBattery has watched a device for a while, and never while the device is charging. Devices without an estimate are left out of **the least time left**. If none has one, the button uses the lowest percentage.
 
 ### Text
 
 | Control | What it does |
 | --- | --- |
 | **In the center** | The percentage with or without **%**, the estimated time left (*3d*, *5h* or *45m*; the percentage while there is no estimate), or nothing. |
-| **Show the device's name** | Draws the name **below** or **inside** the ring. Without a name below it, the ring is bigger. A title typed into OpenDeck is drawn on top either way. |
-| **Behind the name** | For a name below the ring, in the styles that fill out to the edges: keep that part clear, or fill it too and draw the name on top. |
+| **Show the device's name** | Draws the name **above**, **below** or **inside** the ring. Without a name above or below it, the ring is bigger. A title typed into OpenDeck is drawn on top either way. |
+| **Behind the name** | For a name above or below the ring, in the styles that fill out to the edges: keep that part clear, or fill it too and draw the name on top. |
 | **Center size**, **Name size** | **Automatic** picks a size that fits, and makes long names smaller before cutting them off. Untick it to choose a size yourself. |
 
 ### Colors
 
 | Control | What it does |
 | --- | --- |
-| **Colors for** | With several or all devices: pick a device and tick **Use different colors for this device** to give it its own set of the colors below, on this key. Untick it to go back to the key's colors. |
-| **Preset** | Fills in all the colors below. You can still change them afterwards. |
-| **Ring color** | **White, with warnings when low** is described under [What the key shows](#what-the-key-shows). **One color** always uses the same color, with the amber and red warnings if you want them. **Changes with the battery level** uses the list of levels described below. |
+| **Colors for** | With several or all devices: pick a device and tick **Use different colors for this device** to give it its own set of the colors below, on this button. Untick it to go back to the button's colors. |
+| **Presets** | Each one shows its ring colors from 100% to 0%, on its background. Clicking one fills in all the colors below. You can still change them afterwards. |
+| **Ring color** | **White, with warnings when low** is described under [What the button shows](#what-the-button-shows). **One color** always uses the same color, with the amber and red warnings if you want them. **Changes with the battery level** uses the list of levels described below. |
 | **Match the ring's current color** | Draws the center text, the device name, or both in the color for the current level. |
 | **Other colors** | The text, the empty part of the ring, and the background. |
-| **Save these colors as a preset** | Adds the colors to the preset list of every key. Saving under the same name again replaces the preset. Keys keep their colors when you change or delete a preset. |
+| **Save these colors as a preset** | Adds the colors to the presets on every button. Saving under the same name again replaces the preset. Keys keep their colors when you change or delete a preset. |
 
 With **Changes with the battery level**, you make a list of 2 to 12 levels, each with a color and a percentage:
 
 | Control | What it does |
 | --- | --- |
-| Color bar | Shows the colors from 100% to 0%. Click anywhere on it to add a level there, which starts with the color the blend has at that point. Drag a marker to move a level, also past other levels, or select it and use the arrow keys. Moving one switches **Percentages** to **Choose them myself**. |
+| Color bar | Shows the colors from 100% to 0%. Click anywhere on it to add a level there, which starts with the color the blend has at that point. Drag a marker to move a level, also past other levels, or select it and use the arrow buttons. Moving one switches **Percentages** to **Choose them myself**. |
 | Level list | The color, percentage and **Flash** setting of each level. **+** adds a level between that one and the next, and **×** removes it. |
 | **Between levels** | **Blend from one color to the next**, or **Keep each color until the next level**: with green at 100% and yellow at 20%, the ring is green down to 21% and yellow from 20%. |
 | **Percentages** | **Evenly spaced** works them out for you: four levels are at 100, 67, 33 and 0% when blending. When keeping each color, each gets an equal share: 100, 75, 50 and 25%. **Choose them myself** lets you type them. |
@@ -75,7 +76,7 @@ With **Changes with the battery level**, you make a list of 2 to 12 levels, each
 
 | Control | What it does |
 | --- | --- |
-| **Style** | A **ring**, or one that fills **out to the edges of the button**, **in to the center**, or **both ways**. For a filled key without text, set **In the center** to **Nothing** and turn off the name. |
+| **Style** | A **ring**, or one that fills **out to the edges of the button**, **in to the center**, or **both ways**. For a filled button without text, set **In the center** to **Nothing** and turn off the name. |
 | **Thickness** | How thick the ring is. When it fills out to the edges, this makes the circle in the middle smaller or bigger. |
 | **Shape** | Ready-made start and end points: full circles, a gauge and half circles. |
 | **Start**, **End** | Where the ring is empty and where it is full, in degrees: 0 is the top, 90 the right, 180 the bottom and 270 the left. The same start and end make a full circle. |
@@ -85,23 +86,23 @@ With **Changes with the battery level**, you make a list of 2 to 12 levels, each
 
 **HaloBattery folder** is only for the portable version of HaloBattery, which keeps its status file beside `HaloBattery.exe`: enter that folder. Leave it empty for a normal install, which uses `%APPDATA%\HaloBattery`. The line below it shows which file is being read.
 
-## What the key shows
+## What the button shows
 
 With the default colors:
 
-| Key | Meaning |
+| Button | Meaning |
 | --- | --- |
 | White ring and percentage | The battery level |
 | Amber ring | Within 10% of the device's low-battery alert level (set in HaloBattery) |
 | Red ring | At or below the low-battery alert level |
 | Green ring with a bolt | Charging. A bolt with no number means charging, level unknown. |
 | Full green ring | Fully charged |
-| Dimmed, with a "z" | The device is asleep. HaloBattery keeps its last level for a while. |
-| Grey `--` | The device is offline, or isn't being reported right now |
+| Dimmed, with a "z" in a corner | The device is asleep. HaloBattery keeps its last level for a while. |
+| Gray `--` | The device is offline, or isn't being reported right now |
 | Dimmed | HaloBattery's last reading is more than 30 minutes old |
 | ? | HaloBattery reports the device but not a level |
 | **Status file is off** | HaloBattery's status file wasn't found: turn it on in HaloBattery, or set the folder under Advanced |
-| **No devices chosen** | The key is set to several devices, but none is ticked |
+| **No devices chosen** | The button is set to several devices, but none is ticked |
 | **HaloBattery not running** | HaloBattery has closed. Start it again. |
 | **Can't read status file** | The file exists but couldn't be read. Check the plugin log. |
 
@@ -109,7 +110,7 @@ With the default colors:
 
 When its status file option is on, HaloBattery writes `status.json` (in `%APPDATA%\HaloBattery`, or beside `HaloBattery.exe` in portable mode) after every reading, with each device's name, level, charging and sleep state, estimated time left, and low-battery alert level. HaloBattery documents this file for tools like Rainmeter and Stream Deck.
 
-The plugin checks the file's modification time once a second while a Device Battery key is on screen, reads it when it changes, and redraws a key only when its picture changes. The key pictures are drawn by the plugin as SVG images; none of HaloBattery's artwork is used.
+The plugin checks the file's modification time once a second while a Device Battery button is on screen, reads it when it changes, and redraws a button only when its picture changes. The button pictures are drawn by the plugin as SVG images; none of HaloBattery's artwork is used.
 
 The plugin never goes online and never talks to your devices. Plugin log: `%appdata%\opendeck\logs\plugins\`.
 

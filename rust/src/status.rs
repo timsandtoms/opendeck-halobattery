@@ -41,8 +41,8 @@ pub struct Device {
 pub enum Reading {
     /// The file does not exist (the option is off, or HaloBattery never ran).
     Missing,
-    /// The file exists but could not be read or parsed.
-    Unreadable,
+    /// The file exists but could not be read or parsed, for this reason.
+    Unreadable(String),
     Ok(StatusFile),
 }
 
@@ -77,28 +77,24 @@ pub fn modified(path: &PathBuf) -> Option<SystemTime> {
 pub fn read(path: &PathBuf) -> Reading {
     // HaloBattery replaces the file atomically, but retry briefly in case it is
     // mid-replacement at the moment we open it.
-    for attempt in 0..3 {
+    let mut reason = String::new();
+    for _ in 0..3 {
         match std::fs::read(path) {
             Ok(bytes) => {
                 let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
                 return match serde_json::from_slice::<StatusFile>(bytes) {
                     Ok(status) => Reading::Ok(status),
-                    Err(error) => {
-                        log::warn!("Could not parse {}: {error}", path.display());
-                        Reading::Unreadable
-                    }
+                    Err(error) => Reading::Unreadable(format!("not valid: {error}")),
                 };
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Reading::Missing,
             Err(error) => {
-                if attempt == 2 {
-                    log::warn!("Could not read {}: {error}", path.display());
-                }
+                reason = error.to_string();
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
         }
     }
-    Reading::Unreadable
+    Reading::Unreadable(reason)
 }
 
 impl StatusFile {

@@ -74,6 +74,20 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .device-row > input[type="text"] { flex: 1 1 140px; width: auto; }
 .device-row > .move { flex: none; width: 16px; }
 
+/* Presets, each with its colors from 100% to 0% on its own background */
+#presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 6px; margin-bottom: 6px; }
+.preset {
+  padding: 4px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: var(--radius);
+  font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.preset:hover { border-color: var(--muted); }
+.preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.preset .swatch { display: block; padding: 6px; margin-bottom: 4px; border-radius: 3px; }
+.preset .swatch span { display: block; height: 10px; border-radius: 5px; }
+.preset .name { display: block; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#presets h3 { grid-column: 1 / -1; margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 400; }
+#color-preview { height: 26px; margin-left: 12px; margin-right: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+
 /* The color bar. The padding leaves room for markers at both ends. */
 #level-bar { padding: 0 12px 36px; cursor: copy; touch-action: none; user-select: none; }
 #level-bar.full { cursor: default; }

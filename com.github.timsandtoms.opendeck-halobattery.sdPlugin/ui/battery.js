@@ -76,7 +76,7 @@ const deviceSelect = $('device');
 const deviceList = $('device-list');
 const statusPath = $('status-path');
 const message = $('message');
-const presetSelect = $('preset');
+const presetList = $('presets');
 const shapeSelect = $('ring-shape');
 
 const same = (key) => (entry) => entry.key === key;
@@ -97,6 +97,11 @@ function read(from, name) {
 
 const allColors = (from) => Object.fromEntries(COLOR_KEYS.map((key) => [key, read(from, key)]));
 const ownColors = () => (colorTarget ? savedFor(read(settings, 'deviceColors'), colorTarget) : undefined);
+
+const currentColors = () => {
+  const own = ownColors();
+  return allColors(own ? own.colors : settings);
+};
 
 // Color settings come from the device picked under "Colors for", if it has its own.
 function get(name) {
@@ -169,7 +174,7 @@ function showSettings() {
   const style = get('ringStyle');
   const toEdges = style === 'outward' || style === 'both';
   $('ring-width-row').hidden = style === 'inward' || style === 'both';
-  $('name-overlap').hidden = !toEdges || get('namePosition') !== 'below';
+  $('name-overlap').hidden = !toEdges || get('namePosition') === 'inside';
   $('name-behind').value = get('nameOverlap') ? 'fill' : 'keep';
   document.querySelector('[data-center]').hidden = get('centerText') === 'none';
 
@@ -316,6 +321,26 @@ $('own-colors').addEventListener('change', (event) => {
   }
   set({ deviceColors: others });
 });
+
+// The ring's colors from 100% on the left to 0% on the right.
+function gradient(colors) {
+  // Without levels: the ring's color, then the warnings. HaloBattery sets where those start for each
+  // device; this shows them for an alert at 15%.
+  const main = colors.colorMode === 'single' ? colors.color : '#f4f4f5';
+  const warns = colors.colorMode === 'status' || colors.warnLow;
+  const plain = [{ at: 100, color: main }, ...(warns ? [{ at: 25, color: '#ffb340' }, { at: 15, color: '#ff453a' }] : [])];
+  const levels = colors.colorMode === 'level' ? colors.colorLevels : plain;
+  const steps = colors.colorMode !== 'level' || colors.levelSteps;
+
+  // Levels can be out of order while one is being dragged past another.
+  const sorted = [...levels].sort((x, y) => y.at - x.at);
+  const stops = sorted.map((l, i) => {
+    const start = i === 0 ? 0 : 100 - l.at;
+    const end = i === sorted.length - 1 ? 100 : 100 - sorted[i + 1].at;
+    return steps ? `${l.color} ${start}% ${end}%` : `${l.color} ${100 - l.at}%`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
+}
 
 // ---- Color levels ----
 
@@ -511,14 +536,7 @@ function showLevels() {
     add.disabled = roomAfter(i) === null;
   });
 
-  // Levels can be out of order while one is being dragged past another.
-  const sorted = [...levels].sort((x, y) => y.at - x.at);
-  const stops = sorted.map((l, i) => {
-    const start = i === 0 ? 0 : 100 - l.at;
-    const end = i === sorted.length - 1 ? 100 : 100 - sorted[i + 1].at;
-    return steps ? `${l.color} ${start}% ${end}%` : `${l.color} ${100 - l.at}%`;
-  });
-  $('level-track').style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+  $('level-track').style.background = gradient(currentColors());
 }
 
 $('level-steps').addEventListener('change', (event) => setLevels(get('colorLevels'), { levelSteps: event.target.value === 'steps' }));
@@ -577,20 +595,55 @@ function matches(value) {
   return Boolean(colors) && Object.keys(colors).every((key) => JSON.stringify(colors[key]) === JSON.stringify(get(key)));
 }
 
-function showPresets() {
-  const before = presetSelect.value;
-  presetSelect.replaceChildren(
-    option('', 'Custom'),
-    group('Built in', COLOR_PRESETS.map((p, i) => option(String(i), p.name))),
-  );
-  if (savedPresets().length) presetSelect.append(group('Mine', savedPresets().map((p) => option('mine:' + p.name, p.name))));
-  // Saved presets are more specific than built-in ones, so prefer them.
-  const values = [...presetSelect.options].map((o) => o.value).filter(Boolean).reverse();
-  presetSelect.value = before && matches(before) ? before : values.find(matches) || '';
+let presetValue = ''; // the preset the colors match, or ''
+let presetsShown = ''; // the saved presets the list was built for
 
-  const mine = presetSelect.value.startsWith('mine:');
-  $('preset-delete').hidden = !mine;
-  $('preset-delete').textContent = mine ? 'Delete the preset “' + presetSelect.value.slice(5) + '”' : '';
+function presetButton(value, name) {
+  const colors = presetColors(value);
+  const bar = document.createElement('span');
+  bar.style.background = gradient(colors);
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  swatch.style.background = colors.backgroundColor;
+  swatch.append(bar);
+  const label = document.createElement('span');
+  label.className = 'name';
+  label.textContent = name;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'preset';
+  button.title = name;
+  button.dataset.value = value;
+  button.append(swatch, label);
+  button.addEventListener('click', () => {
+    presetValue = value;
+    set(structuredClone(presetColors(value)));
+  });
+  return button;
+}
+
+function showPresets() {
+  const mine = savedPresets();
+  if (!presetList.children.length || presetsShown !== JSON.stringify(mine)) {
+    presetsShown = JSON.stringify(mine);
+    const heading = document.createElement('h3');
+    heading.textContent = 'Saved by you';
+    presetList.replaceChildren(
+      ...COLOR_PRESETS.map((p, i) => presetButton(String(i), p.name)),
+      ...(mine.length ? [heading, ...mine.map((p) => presetButton('mine:' + p.name, p.name))] : []),
+    );
+  }
+  const buttons = [...presetList.querySelectorAll('.preset')];
+  // Saved presets are more specific than built-in ones, so prefer them.
+  if (!matches(presetValue)) presetValue = buttons.map((b) => b.dataset.value).reverse().find(matches) || '';
+  for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.value === presetValue);
+
+  const isMine = presetValue.startsWith('mine:');
+  $('preset-delete').hidden = !isMine;
+  $('preset-delete').textContent = isMine ? 'Delete the preset “' + presetValue.slice(5) + '”' : '';
+  $('color-preview').hidden = get('colorMode') === 'level';
+  $('color-preview').style.background = gradient(currentColors());
 }
 
 function storePresets(presets) {
@@ -608,13 +661,11 @@ function savePreset() {
     input.focus();
     return;
   }
-  const own = ownColors();
-  const colors = allColors(own ? own.colors : settings);
+  const colors = currentColors();
   const others = savedPresets().filter((p) => p.name !== name);
   input.value = '';
+  presetValue = 'mine:' + name;
   storePresets([...others, { name, colors }]);
-  presetSelect.value = 'mine:' + name;
-  showPresets();
 }
 
 // ---- Status from the plugin ----
@@ -732,14 +783,10 @@ shapeSelect.addEventListener('change', () => {
   if (shape) set({ startAngle: shape.startAngle, endAngle: shape.endAngle, counterclockwise: false });
 });
 
-presetSelect.addEventListener('change', () => {
-  const colors = presetColors(presetSelect.value);
-  if (colors) set(structuredClone(colors));
-});
 $('preset-save').addEventListener('click', savePreset);
 $('preset-name').addEventListener('keydown', (event) => { if (event.key === 'Enter') savePreset(); });
 $('preset-delete').addEventListener('click', () => {
-  const name = presetSelect.value.slice(5);
+  const name = presetValue.slice(5);
   storePresets(savedPresets().filter((p) => p.name !== name));
 });
 
