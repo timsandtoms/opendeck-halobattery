@@ -6,7 +6,7 @@ Show the battery level of your mouse, keyboard, headset or controller on an [Ope
 
 ![Example looks: a color gradient, a gauge, filled to the edges, filled to the center, filled both ways behind the name, colors in steps, and a light background](docs/looks.png)
 
-![Example icons: a mouse and headphones in the center, a mouse without the percentage, a keyboard and a phone in place of the name, a charging mouse, and a microphone](docs/icons.png)
+![Example icons: a mouse and headphones in the center, a mouse without the percentage, a keyboard and a phone in place of the name, a charging mouse, and a filled controller](docs/icons.png)
 
 ## Features
 
@@ -14,7 +14,7 @@ Show the battery level of your mouse, keyboard, headset or controller on an [Ope
 - **Your colors**: one color, or as many as you like that change with the battery level, blended or in steps. Make the ring flash when the battery is low, and give each device its own colors. Choose from 18 presets, from traffic lights to thermal camera palettes, or save your own.
 - **Your layout**: a ring, a gauge or a half circle, starting and ending where you like, or filled out to the edges, in to the center, or both. Show the percentage with or without the %, or the estimated time left.
 - **Your names**: rename devices on the button, put the name above, below or inside the ring, and choose the text size. Long names shrink to fit.
-- **Device icons**: show a mouse, keyboard, headphones, controller or other icon in the center or in place of the name. It follows the pictogram you chose in HaloBattery, including one from its online icon search.
+- **Device icons**: show a mouse, keyboard, headphones, controller or other icon in the center or in place of the name. It follows the pictogram and the outline or filled style you chose in HaloBattery, and can show an icon from its online icon search.
 - **Warnings at a glance**: unless you choose other colors, amber when the battery is getting low, red at HaloBattery's low-battery alert level, green with a bolt while charging.
 - **Asleep and offline states**: a sleeping device is dimmed with a "z" and keeps its last level; an offline one shows `--`.
 - **Live updates**: the button changes within a second of HaloBattery taking a new reading. Press it to re-read straight away.
@@ -47,7 +47,7 @@ Don't use HaloBattery's own **Hide** option for a device you want on your deck: 
 
 ## Privacy
 
-The plugin only reads HaloBattery's files on your computer: its status file and, for buttons with a device icon, which icons you picked in HaloBattery and their pictures. It never goes online and never talks to your devices itself.
+The plugin only reads HaloBattery's files on your computer: its status file and, for buttons with a device icon, your icon settings in HaloBattery and the pictures of icons you picked there. It never goes online and never talks to your devices itself.
 
 ## Troubleshooting
 

@@ -11,38 +11,101 @@ use std::time::SystemTime;
 use base64::Engine;
 use serde::Deserialize;
 
-/// The unchanged files from the `lucide-static` package, version 1.96.0. See `icons/LICENSE`.
+/// The unchanged files from the `lucide-static` package, version 1.17.0, the one HaloBattery uses.
+/// See `icons/LICENSE`.
 macro_rules! lucide_file {
     ($name:literal) => {
         include_str!(concat!("../icons/", $name, ".svg"))
     };
 }
 
-/// The shapes of the icon for one of HaloBattery's kinds of device, drawn in a 24 x 24 square with
-/// lines 2 wide.
-pub fn lucide(kind: &str) -> &'static str {
-    let file = match kind {
-        "mouse" => lucide_file!("mouse"),
-        "keyboard" => lucide_file!("keyboard"),
-        "headset" => lucide_file!("headphones"),
-        "microphone" => lucide_file!("mic"),
-        "gamepad" | "dualshock" | "dualsense" => lucide_file!("gamepad-2"),
-        "speaker" => lucide_file!("speaker"),
-        "webcam" => lucide_file!("webcam"),
-        "health" => lucide_file!("heart-pulse"),
-        "smart_home" => lucide_file!("house"),
-        "watch" => lucide_file!("watch"),
-        "display" => lucide_file!("tv-minimal"),
-        "tracker" => lucide_file!("radar"),
-        "phone" => lucide_file!("smartphone"),
+/// What happens to one shape of an icon in its filled version.
+#[derive(Clone, Copy)]
+enum Part {
+    /// Filled, with its line around it.
+    Solid,
+    /// Stays a line.
+    Line,
+    /// A line cut out of the solid parts.
+    Cut,
+    /// A filled shape cut out of the solid parts.
+    Hole,
+}
+
+/// The ear cups in Lucide's headphones, which are one line together with the band.
+const EAR_CUPS: &str = r#"<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM21 14h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"/>"#;
+
+/// The file for one of HaloBattery's kinds of device, and what its shapes are when filled. Like in
+/// HaloBattery, icons with only lines have no filled version.
+fn lucide_icon(kind: &str) -> (&'static str, &'static [Part]) {
+    use Part::*;
+    match kind {
+        "mouse" => (lucide_file!("mouse"), &[Solid, Cut]),
+        "keyboard" => (
+            lucide_file!("keyboard"),
+            &[Cut, Cut, Cut, Cut, Cut, Cut, Cut, Cut, Solid],
+        ),
+        "headset" => (lucide_file!("headphones"), &[Line]),
+        "microphone" => (lucide_file!("mic"), &[Line, Line, Solid]),
+        "gamepad" | "dualshock" | "dualsense" => {
+            (lucide_file!("gamepad-2"), &[Cut, Cut, Cut, Cut, Solid])
+        }
+        "speaker" => (lucide_file!("speaker"), &[Solid, Cut, Cut, Cut]),
+        "webcam" => (lucide_file!("webcam"), &[Solid, Cut, Line, Line]),
+        "health" => (lucide_file!("heart-pulse"), &[Solid, Cut]),
+        "smart_home" => (lucide_file!("house"), &[Hole, Solid]),
+        "watch" => (lucide_file!("watch"), &[Cut, Solid, Solid, Solid]),
+        "display" => (lucide_file!("tv-minimal"), &[Line, Solid]),
+        "phone" => (lucide_file!("smartphone"), &[Solid, Cut]),
+        "tracker" => (lucide_file!("radar"), &[]),
         // Also for kinds a future HaloBattery adds.
-        _ => lucide_file!("bluetooth"),
-    };
-    // Only what is between <svg ...> and </svg>.
+        _ => (lucide_file!("bluetooth"), &[]),
+    }
+}
+
+/// The shapes in a file, without `<svg ...>` and `</svg>`.
+fn shapes(file: &'static str) -> &'static str {
     file.split_once("<svg")
         .and_then(|(_, rest)| rest.split_once('>'))
         .and_then(|(_, rest)| rest.rsplit_once("</svg>"))
         .map_or("", |(shapes, _)| shapes.trim())
+}
+
+/// The shapes of the icon for a kind of device, drawn in a 24 x 24 square with lines 2 wide.
+pub fn lucide(kind: &str) -> &'static str {
+    shapes(lucide_icon(kind).0)
+}
+
+/// The filled version of an icon, made from Lucide's shapes. All have lines 2 wide.
+#[derive(Debug, Default, PartialEq)]
+pub struct Filled {
+    pub solid: String,
+    pub lines: String,
+    pub cuts: String,
+    pub holes: String,
+}
+
+/// The filled version of the icon for a kind of device, if it has one.
+pub fn lucide_filled(kind: &str) -> Option<Filled> {
+    let (file, parts) = lucide_icon(kind);
+    if parts.is_empty() {
+        return None;
+    }
+    let mut filled = Filled::default();
+    if kind == "headset" {
+        filled.solid += EAR_CUPS;
+    }
+    // Lucide's files have one shape on each line.
+    for (shape, part) in shapes(file).lines().zip(parts) {
+        let group = match part {
+            Part::Solid => &mut filled.solid,
+            Part::Line => &mut filled.lines,
+            Part::Cut => &mut filled.cuts,
+            Part::Hole => &mut filled.holes,
+        };
+        *group += shape.trim();
+    }
+    Some(filled)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,24 +156,27 @@ impl Picture {
     }
 }
 
-/// The part of HaloBattery's `config.json` that says which device has which icon.
+/// The part of HaloBattery's `config.json` about icons.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Config {
     custom_icons: HashMap<String, serde_json::Value>,
+    filled_icons: serde_json::Value,
 }
 
-/// The icons picked in one HaloBattery folder.
+/// The icon settings in one HaloBattery folder, and the icons picked there.
 #[derive(Default)]
-pub struct PickedIcons {
+pub struct HaloBatteryIcons {
     /// When `config.json` was changed, if it could be read.
     modified: Option<SystemTime>,
     /// The name of the icon's folder, by device key.
     names: HashMap<String, String>,
+    /// HaloBattery's icon style is "Filled". Only for the built-in icons, not for picked ones.
+    pub filled: bool,
     pictures: HashMap<String, Picture>,
 }
 
-impl PickedIcons {
+impl HaloBatteryIcons {
     /// Reads what changed in HaloBattery's folder.
     pub fn update(&mut self, folder: &Path) {
         let config = folder.join("config.json");
@@ -118,10 +184,11 @@ impl PickedIcons {
         if modified.is_none() {
             *self = Self::default();
         } else if modified != self.modified
-            && let Some(names) = std::fs::read(&config).ok().and_then(|b| names(&b))
+            && let Some((names, filled)) = std::fs::read(&config).ok().and_then(|b| choices(&b))
         {
             self.modified = modified;
             self.names = names;
+            self.filled = filled;
             self.pictures
                 .retain(|name, _| self.names.values().any(|n| n == name));
         }
@@ -142,7 +209,8 @@ impl PickedIcons {
     }
 }
 
-fn names(config: &[u8]) -> Option<HashMap<String, String>> {
+/// The names of the picked icons by device key, and whether the built-in icons are filled.
+fn choices(config: &[u8]) -> Option<(HashMap<String, String>, bool)> {
     let config = config.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(config);
     let config: Config = serde_json::from_slice(config).ok()?;
     let names = config.custom_icons.into_iter().filter_map(|(key, name)| {
@@ -151,12 +219,29 @@ fn names(config: &[u8]) -> Option<HashMap<String, String>> {
         let valid = name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit());
         valid.then(|| (key, name.to_owned()))
     });
-    Some(names.collect())
+    Some((names.collect(), config.filled_icons == true))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HaloBattery's kinds, except Bluetooth: `PictogramIds` in its SettingsParityCatalog.cs.
+    const KINDS: [&str; 13] = [
+        "mouse",
+        "keyboard",
+        "microphone",
+        "speaker",
+        "webcam",
+        "health",
+        "smart_home",
+        "watch",
+        "display",
+        "tracker",
+        "phone",
+        "headset",
+        "gamepad",
+    ];
 
     /// The start of a PNG file, which is all that is checked.
     fn png(width: u32, height: u32, color_type: u8) -> Vec<u8> {
@@ -169,30 +254,28 @@ mod tests {
 
     #[test]
     fn every_kind_has_an_icon() {
-        // HaloBattery's kinds: `PictogramIds` in its SettingsParityCatalog.cs, and two controllers.
-        let kinds = [
-            "mouse",
-            "keyboard",
-            "microphone",
-            "speaker",
-            "webcam",
-            "health",
-            "smart_home",
-            "watch",
-            "display",
-            "tracker",
-            "phone",
-            "headset",
-            "gamepad",
-        ];
         let other = lucide("bluetooth");
-        for kind in kinds {
+        for kind in KINDS {
             let shapes = lucide(kind);
             assert!(shapes.starts_with('<') && shapes.ends_with("/>"), "{kind}");
             assert!(!shapes.contains("svg") && shapes != other, "{kind}");
         }
         assert_eq!(lucide("dualsense"), lucide("gamepad"));
         assert_eq!(lucide("something new"), other);
+    }
+
+    #[test]
+    fn filled_icons_use_every_shape() {
+        for kind in KINDS {
+            let (file, parts) = lucide_icon(kind);
+            if kind == "tracker" {
+                assert_eq!(lucide_filled(kind), None);
+                continue;
+            }
+            assert_eq!(shapes(file).lines().count(), parts.len(), "{kind}");
+            assert!(!lucide_filled(kind).unwrap().solid.is_empty(), "{kind}");
+        }
+        assert_eq!(lucide_filled("bluetooth"), None);
     }
 
     #[test]
@@ -211,7 +294,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("halobattery-icons-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let mut icons = PickedIcons::default();
+        let mut icons = HaloBatteryIcons::default();
         icons.update(&folder);
         assert_eq!(icons.get("a"), None);
 
@@ -244,8 +327,11 @@ mod tests {
 
     #[test]
     fn ignores_a_damaged_config() {
-        assert!(names(b"{").is_none());
-        assert!(names(br#"{"custom_icons": []}"#).is_none());
-        assert_eq!(names(b"{}"), Some(HashMap::new()));
+        assert!(choices(b"{").is_none());
+        assert!(choices(br#"{"custom_icons": []}"#).is_none());
+        assert_eq!(choices(b"{}"), Some((HashMap::new(), false)));
+        let filled = |config: &[u8]| choices(config).unwrap().1;
+        assert!(filled(br#"{"filled_icons": true}"#));
+        assert!(!filled(br#"{"filled_icons": "yes"}"#));
     }
 }

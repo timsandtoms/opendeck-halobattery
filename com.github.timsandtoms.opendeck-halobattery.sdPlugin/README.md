@@ -55,7 +55,7 @@ The time left is HaloBattery's own estimate. It appears once HaloBattery has wat
 | **Device icon** | **None**, **In the center, above the text**, or **In place of the name**. For only an icon in the center, set **In the center** to **Nothing** under Text. An icon in place of the name goes where **Name position** says. |
 | **Icon size** | **Automatic** picks a size that fits. Untick it to choose a size yourself. |
 
-The icon follows HaloBattery: the pictogram it shows for the device, or the one you chose there. If you picked an icon with HaloBattery's **Custom icon (Iconify)**, the button shows that one. If it can't be read, the button shows the icon for the kind of device instead. Controllers have one icon for every brand, also if you chose a console logo for one in HaloBattery.
+The icon follows HaloBattery: the pictogram it shows for the device, or the one you chose there, as an outline or filled like HaloBattery's icon style. Bluetooth and tracker icons have no filled version. If you picked an icon with HaloBattery's **Custom icon (Iconify)**, the button shows that one. If it can't be read, the button shows the icon for the kind of device instead. Controllers have one icon for every brand, also if you chose a console logo for one in HaloBattery.
 
 Icons in one color use the center text's color in the center, and the name's color in place of the name. With an icon inside the ring, the charging bolt can move to a corner. A device that isn't being reported has no icon, so its name is shown instead.
 
@@ -121,7 +121,7 @@ With the default colors:
 
 When its status file option is on, HaloBattery writes `status.json` (in `%APPDATA%\HaloBattery`, or beside `HaloBattery.exe` in portable mode) after every reading, with each device's name, level, charging and sleep state, estimated time left, and low-battery alert level. HaloBattery documents this file for tools like Rainmeter and Stream Deck.
 
-For buttons with a device icon, the plugin also reads `config.json` in the same folder, to see which custom icons you picked, and their pictures in its `iconify` folder. HaloBattery doesn't document those for other apps, so a future version could change them. Your buttons would then show the icon for the kind of device.
+For buttons with a device icon, the plugin also reads `config.json` in the same folder, to see its icon style and which custom icons you picked, and their pictures in its `iconify` folder. HaloBattery doesn't document those for other apps, so a future version could change them. Your buttons would then show the outline icon for the kind of device.
 
 The plugin checks the file's modification time once a second while a Device Battery button is on screen, reads it when it changes, and redraws a button only when its picture changes. The button pictures are drawn by the plugin as SVG images, with device icons from [Lucide](https://lucide.dev).
 

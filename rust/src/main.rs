@@ -22,7 +22,7 @@ use openaction::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-use icons::PickedIcons;
+use icons::HaloBatteryIcons;
 use look::{Colors, IconPlace, Look};
 use pick::{DeviceMode, DeviceRef, Entry, Press, Show, Shown};
 use render::View;
@@ -273,7 +273,7 @@ fn message<'a>(line1: &'a str, line2: &'a str) -> View<'a> {
 /// What a button shows now, and how it looks.
 fn view_for<'a>(
     reading: &'a Reading,
-    icons: Option<&'a PickedIcons>,
+    icons: Option<&'a HaloBatteryIcons>,
     settings: &'a ButtonSettings,
     pressed: bool,
     shown: &mut Option<Shown>,
@@ -335,6 +335,7 @@ fn view_for<'a>(
             device,
             name,
             picture: icons.and_then(|icons| icons.get(&device.key)),
+            filled: icons.is_some_and(|icons| icons.filled),
             stale: file
                 .age_seconds()
                 .is_some_and(|age| age > STALE_AFTER_SECONDS),
@@ -357,8 +358,8 @@ fn flash_phase(elapsed: f64, seconds: f64) -> (bool, Duration) {
 /// Re-reads the status file when it changes and updates every visible button.
 async fn refresh_loop() {
     let mut cache: HashMap<PathBuf, Cached> = HashMap::new();
-    // The icons picked in HaloBattery, by status file, for buttons that show an icon.
-    let mut icons: HashMap<PathBuf, PickedIcons> = HashMap::new();
+    // HaloBattery's icon settings and picked icons, by status file, for buttons that show an icon.
+    let mut icons: HashMap<PathBuf, HaloBatteryIcons> = HashMap::new();
     // Kept while a button is off screen, so it still shows the same device when you come back.
     let mut shown: HashMap<String, Option<Shown>> = HashMap::new();
     let started = Instant::now();

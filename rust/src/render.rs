@@ -25,6 +25,8 @@ pub enum View<'a> {
         name: Option<&'a str>,
         /// The icon picked for the device in HaloBattery, used instead of the one for its kind.
         picture: Option<&'a Picture>,
+        /// Use the filled version of the icon for its kind.
+        filled: bool,
         stale: bool,
     },
     /// The device chosen for this button is not in the status file right now
@@ -68,10 +70,16 @@ pub fn svg(view: &View, look: &Look, lit: bool) -> String {
             device,
             name,
             picture,
+            filled,
             stale,
         } => {
             let flash = flash_seconds(view, look).map(|_| lit);
-            device_body(device, *name, *picture, *stale, look, flash)
+            let icon = DeviceIcon {
+                kind: &device.kind,
+                picture: *picture,
+                filled: *filled,
+            };
+            device_body(device, *name, icon, *stale, look, flash)
         }
         View::DeviceGone { name } => {
             // What kind of device it is isn't known now, so there is no icon.
@@ -107,7 +115,7 @@ pub fn svg(view: &View, look: &Look, lit: bool) -> String {
 fn device_body(
     device: &Device,
     name: Option<&str>,
-    picture: Option<&Picture>,
+    icon: DeviceIcon,
     stale: bool,
     look: &Look,
     flash: Option<bool>,
@@ -183,7 +191,7 @@ fn device_body(
             (label, _) => label,
         };
         let (icon_y, size, text_y) = shape.center_icon(has_name, !label.is_empty());
-        s += &shape.icon(&device.kind, picture, icon_y, size, text_color);
+        s += &shape.icon(icon, icon_y, size, text_color);
         if !label.is_empty() {
             let size = if has_name && look.name_position == NamePosition::Inside {
                 20.0
@@ -242,7 +250,7 @@ fn device_body(
         };
         s += &match (caption, name) {
             (Caption::Name, Some(name)) => shape.name_text(name, color),
-            _ => shape.name_icon(&device.kind, picture, color),
+            _ => shape.name_icon(icon, color),
         };
     }
     if dim {
@@ -287,6 +295,14 @@ enum Caption {
     None,
     Name,
     Icon,
+}
+
+/// What a device's icon is drawn from.
+#[derive(Clone, Copy)]
+struct DeviceIcon<'a> {
+    kind: &'a str,
+    picture: Option<&'a Picture>,
+    filled: bool,
 }
 
 /// Where everything goes on the key, for one button's look.
@@ -533,43 +549,54 @@ impl<'a> Shape<'a> {
     }
 
     /// The icon where the name would be.
-    fn name_icon(&self, kind: &str, picture: Option<&Picture>, color: &str) -> String {
+    fn name_icon(&self, icon: DeviceIcon, color: &str) -> String {
         let size = self.look.caption_icon_size();
         let y = match self.look.name_position {
             NamePosition::Below => SIZE - 3.0 - size / 2.0,
             NamePosition::Above => 3.0 + size / 2.0,
             NamePosition::Inside => self.cy + 22.0 * self.text_scale,
         };
-        self.icon(kind, picture, y, size, color)
+        self.icon(icon, y, size, color)
     }
 
     /// A device's icon centered on `y`: the picture if it has one, else the icon for its kind.
-    fn icon(
-        &self,
-        kind: &str,
-        picture: Option<&Picture>,
-        y: f64,
-        size: f64,
-        color: &str,
-    ) -> String {
-        let background = valid(&self.look.colors.background_color, "#000000");
-        let filled = self.look.ring_style != RingStyle::Ring;
-        let Some(picture) = picture else {
-            let scale = size / 24.0;
-            let shapes = icons::lucide(kind);
-            let outline = if filled {
-                format!(
-                    r#"<g stroke="{background}" stroke-width="{:.2}">{shapes}</g>"#,
-                    2.0 + 5.0 / scale
-                )
-            } else {
-                String::new()
-            };
-            return format!(
-                r#"<g transform="translate({CX} {y:.1}) scale({scale:.3}) translate(-12 -12)" fill="none" stroke-linecap="round" stroke-linejoin="round">{outline}<g stroke="{color}" stroke-width="2">{shapes}</g></g>"#
-            );
+    fn icon(&self, icon: DeviceIcon, y: f64, size: f64, color: &str) -> String {
+        if let Some(picture) = icon.picture {
+            return self.picture(picture, y, size, color);
+        }
+        let scale = size / 24.0;
+        let filled = icons::lucide_filled(icon.kind).filter(|_| icon.filled);
+        let shapes = icons::lucide(icon.kind);
+        let outline = if self.look.ring_style == RingStyle::Ring {
+            String::new()
+        } else {
+            let background = valid(&self.look.colors.background_color, "#000000");
+            // Also behind a filled icon, so what is cut out of it doesn't show the ring.
+            let solid = filled.as_ref().map_or("", |f| &f.solid);
+            format!(
+                r#"<g stroke="{background}" stroke-width="{:.2}">{shapes}<g fill="{background}">{solid}</g></g>"#,
+                2.0 + 5.0 / scale
+            )
         };
+        let content = match filled {
+            None => format!(r#"<g stroke="{color}" stroke-width="2">{shapes}</g>"#),
+            Some(icons::Filled {
+                solid,
+                lines,
+                cuts,
+                holes,
+            }) => format!(
+                r##"<mask id="icon" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><g stroke="#fff" stroke-width="2"><g fill="#fff">{solid}</g>{lines}</g><g stroke="#000" stroke-width="2">{cuts}</g><g fill="#000">{holes}</g></mask><rect width="24" height="24" fill="{color}" mask="url(#icon)"/>"##
+            ),
+        };
+        format!(
+            r#"<g transform="translate({CX} {y:.1}) scale({scale:.3}) translate(-12 -12)" fill="none" stroke-linecap="round" stroke-linejoin="round">{outline}{content}</g>"#
+        )
+    }
 
+    /// An icon from HaloBattery's online search.
+    fn picture(&self, picture: &Picture, y: f64, size: f64, color: &str) -> String {
+        let background = valid(&self.look.colors.background_color, "#000000");
         // HaloBattery leaves more room around its pictures than Lucide does.
         let size = size * 1.2;
         let (left, top) = (CX - size / 2.0, y - size / 2.0);
@@ -585,7 +612,7 @@ impl<'a> Shape<'a> {
                 if is_light(background) { 0 } else { 1024 }
             ),
         };
-        if !filled {
+        if self.look.ring_style == RingStyle::Ring {
             return image;
         }
         format!(
@@ -725,6 +752,7 @@ mod tests {
                 device,
                 name: Some(&device.name),
                 picture: None,
+                filled: false,
                 stale: false,
             },
             look,
@@ -834,6 +862,7 @@ mod tests {
                 device,
                 name: None,
                 picture: None,
+                filled: false,
                 stale: false,
             }
         }
@@ -914,6 +943,24 @@ mod tests {
         let gone = View::DeviceGone { name: Some("Gone") };
         assert!(svg(&gone, &look, true).contains(">Gone<"));
 
+        let filled = |kind: &str| {
+            let device = Device {
+                kind: kind.into(),
+                ..mouse(42)
+            };
+            let view = View::Device {
+                device: &device,
+                name: None,
+                picture: None,
+                filled: true,
+                stale: false,
+            };
+            svg(&view, &look, true)
+        };
+        assert!(filled("keyboard").contains("<mask"));
+        // Only lines, so it stays the same.
+        assert!(!filled("bluetooth").contains("<mask"));
+
         let picture = |kind, look: &Look| {
             let picture = Picture {
                 kind,
@@ -923,6 +970,7 @@ mod tests {
                 device: &device,
                 name: None,
                 picture: Some(&picture),
+                filled: false,
                 stale: false,
             };
             svg(&view, look, true)
@@ -1205,6 +1253,7 @@ mod tests {
                 device,
                 name,
                 picture: None,
+                filled: false,
                 stale: false,
             };
             write(file, view(Some(&device.name)), &look);
@@ -1221,6 +1270,7 @@ mod tests {
                 device: &device,
                 name: None,
                 picture: None,
+                filled: false,
                 stale: false,
             };
             write(&format!("{style}-no-name"), view, look);
@@ -1259,13 +1309,16 @@ mod tests {
                     icon,
                     ..level.clone()
                 };
-                let view = View::Device {
-                    device: &device,
-                    name: Some(&device.name),
-                    picture: None,
-                    stale: false,
-                };
-                write(&format!("icon-{place}-{kind}"), view, &look);
+                for (style, filled) in [("", false), ("filled-", true)] {
+                    let view = View::Device {
+                        device: &device,
+                        name: Some(&device.name),
+                        picture: None,
+                        filled,
+                        stale: false,
+                    };
+                    write(&format!("icon-{style}{place}-{kind}"), view, &look);
+                }
             }
         }
         let message = View::Message {
