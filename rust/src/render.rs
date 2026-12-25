@@ -2,9 +2,10 @@
 
 use base64::Engine;
 
+use crate::icons::{self, Picture, PictureKind};
 use crate::look::{
-    AMBER, CenterText, ColorMode, Colors, GREEN, GREY, Look, NamePosition, RED, RingStyle, WHITE,
-    valid,
+    AMBER, CenterText, ColorMode, Colors, GREEN, GREY, IconPlace, Look, NamePosition, RED,
+    RingStyle, WHITE, is_light, valid,
 };
 use crate::status::Device;
 
@@ -14,11 +15,16 @@ const FONT: &str = "'Segoe UI', 'Segoe UI Variable', Arial, sans-serif";
 /// The inside radius the automatic text sizes were chosen for. Smaller rings get smaller text.
 const TEXT_RADIUS: f64 = 38.5;
 
+/// How much bigger an icon in place of the name is than the letters of a name.
+const ICON_EXTRA: f64 = 10.0;
+
 /// Everything the button can show. `name` is `None` when names are turned off.
 pub enum View<'a> {
     Device {
         device: &'a Device,
         name: Option<&'a str>,
+        /// The icon picked for the device in HaloBattery, used instead of the one for its kind.
+        picture: Option<&'a Picture>,
         stale: bool,
     },
     /// The device chosen for this button is not in the status file right now
@@ -61,13 +67,15 @@ pub fn svg(view: &View, look: &Look, lit: bool) -> String {
         View::Device {
             device,
             name,
+            picture,
             stale,
         } => {
             let flash = flash_seconds(view, look).map(|_| lit);
-            device_body(device, *name, *stale, look, flash)
+            device_body(device, *name, *picture, *stale, look, flash)
         }
         View::DeviceGone { name } => {
-            let shape = Shape::new(look, name.is_some());
+            // What kind of device it is isn't known now, so there is no icon.
+            let shape = Shape::new(look, name.map_or(Caption::None, |_| Caption::Name));
             let mut s = shape.track(true);
             s += &shape.center_text(shape.text_y(name.is_some(), false), "--", GREY, 34.0);
             if let Some(name) = name {
@@ -85,7 +93,7 @@ pub fn svg(view: &View, look: &Look, lit: bool) -> String {
                 },
                 ..Default::default()
             };
-            let shape = Shape::new(&plain, false);
+            let shape = Shape::new(&plain, Caption::None);
             let color = valid(&look.colors.number_color, WHITE);
             let line = |y: f64, text: &str| shape.text(CX, y, 19.0, 600, color, &escape(text));
             shape.track(true) + &line(shape.cy - 3.0, line1) + &line(shape.cy + 19.0, line2)
@@ -99,11 +107,17 @@ pub fn svg(view: &View, look: &Look, lit: bool) -> String {
 fn device_body(
     device: &Device,
     name: Option<&str>,
+    picture: Option<&Picture>,
     stale: bool,
     look: &Look,
     flash: Option<bool>,
 ) -> String {
-    let shape = Shape::new(look, name.is_some());
+    let caption = match (look.icon, name) {
+        (IconPlace::Name, _) => Caption::Icon,
+        (_, Some(_)) => Caption::Name,
+        (_, None) => Caption::None,
+    };
+    let shape = Shape::new(look, caption);
     let level = device.level.filter(|l| (0..=100).contains(l));
     let fraction = match (level, device.full) {
         (_, true) => 1.0,
@@ -156,13 +170,38 @@ fn device_body(
     };
 
     let charging = device.charging && device.online;
-    let has_name = name.is_some();
-    if charging && (label.is_empty() || look.center_text == CenterText::None) {
-        let scale = 1.6 * shape.text_scale;
-        s += &shape.bolt(shape.text_y(has_name, false), scale, bolt_color);
-    } else if charging {
+    let has_name = caption != Caption::None;
+    // The corners without a name are free for signs.
+    let above = has_name && look.name_position == NamePosition::Above;
+    // With an icon in the ring, there is no room in it for the bolt too.
+    let icon_inside = caption == Caption::Icon && look.name_position == NamePosition::Inside;
+    let corner_bolt = shape.bolt(16.0, if above { 126.0 } else { 18.0 }, 0.75, bolt_color);
+    if look.icon == IconPlace::Center {
+        let label = match (label.as_str(), charging) {
+            _ if look.center_text == CenterText::None => "",
+            ("", false) => "?",
+            (label, _) => label,
+        };
+        let (icon_y, size, text_y) = shape.center_icon(has_name, !label.is_empty());
+        s += &shape.icon(&device.kind, picture, icon_y, size, text_color);
+        if !label.is_empty() {
+            let size = if has_name && look.name_position == NamePosition::Inside {
+                20.0
+            } else {
+                25.0
+            };
+            s += &shape.center_text(text_y, label, text_color, size);
+        }
+        if charging {
+            s += &corner_bolt;
+        }
+    } else if charging && (label.is_empty() || look.center_text == CenterText::None) {
+        let scale = if icon_inside { 1.1 } else { 1.6 } * shape.text_scale;
+        s += &shape.bolt(CX, shape.text_y(has_name, false), scale, bolt_color);
+    } else if charging && !icon_inside {
         let y = shape.text_y(has_name, true);
         s += &shape.bolt(
+            CX,
             y - 31.0 * shape.text_scale,
             0.75 * shape.text_scale,
             bolt_color,
@@ -176,11 +215,13 @@ fn device_body(
             _ => (label.as_str(), 32.0),
         };
         s += &shape.center_text(shape.text_y(has_name, false), label, text_color, size);
+        if charging {
+            s += &corner_bolt;
+        }
     }
 
     if device.asleep && device.online {
-        // A small "z" in a corner without a name marks a sleeping device.
-        let above = has_name && look.name_position == NamePosition::Above;
+        // A small "z" marks a sleeping device.
         s += &shape.text(
             128.0,
             if above { 134.0 } else { 26.0 },
@@ -191,7 +232,7 @@ fn device_body(
         );
     }
 
-    if let Some(name) = name {
+    if has_name {
         let color = if look.colors.color_name && level_known && !grey {
             &color
         } else if dim {
@@ -199,7 +240,10 @@ fn device_body(
         } else {
             valid(&look.colors.name_color, WHITE)
         };
-        s += &shape.name_text(name, color);
+        s += &match (caption, name) {
+            (Caption::Name, Some(name)) => shape.name_text(name, color),
+            _ => shape.name_icon(&device.kind, picture, color),
+        };
     }
     if dim {
         s += "</g>";
@@ -237,6 +281,14 @@ fn time_left(seconds: i64) -> String {
     }
 }
 
+/// What is above, below or at the bottom of the ring, where `name_position` says.
+#[derive(Clone, Copy, PartialEq)]
+enum Caption {
+    None,
+    Name,
+    Icon,
+}
+
 /// Where everything goes on the key, for one button's look.
 struct Shape<'a> {
     look: &'a Look,
@@ -251,10 +303,14 @@ struct Shape<'a> {
 }
 
 impl<'a> Shape<'a> {
-    fn new(look: &'a Look, has_name: bool) -> Self {
+    fn new(look: &'a Look, caption: Caption) -> Self {
+        let has_name = caption != Caption::None;
         let above = look.name_position == NamePosition::Above;
         let outside = has_name && look.name_position != NamePosition::Inside;
-        let name_size = if look.name_size > 0.0 {
+        let name_size = if caption == Caption::Icon {
+            // An icon needs as much room as a name in letters this big.
+            look.caption_icon_size() - ICON_EXTRA
+        } else if look.name_size > 0.0 {
             look.name_size.clamp(8.0, 40.0)
         } else if outside {
             18.0
@@ -455,6 +511,88 @@ impl<'a> Shape<'a> {
         )
     }
 
+    /// Where an icon in the center goes, its size, and where the text below it goes.
+    fn center_icon(&self, has_name: bool, has_text: bool) -> (f64, f64, f64) {
+        let inside = has_name && self.look.name_position == NamePosition::Inside;
+        let (icon, size, text) = match (has_text, inside) {
+            (false, false) => (0.0, 48.0, 0.0),
+            (false, true) => (-9.0, 38.0, 0.0),
+            (true, false) => (-14.0, 32.0, 17.0),
+            (true, true) => (-20.0, 24.0, 3.0),
+        };
+        let size = if self.look.icon_size > 0.0 {
+            self.look.icon_size.clamp(8.0, 100.0)
+        } else {
+            size * self.text_scale
+        };
+        (
+            self.cy + icon * self.text_scale,
+            size,
+            self.cy + text * self.text_scale,
+        )
+    }
+
+    /// The icon where the name would be.
+    fn name_icon(&self, kind: &str, picture: Option<&Picture>, color: &str) -> String {
+        let size = self.look.caption_icon_size();
+        let y = match self.look.name_position {
+            NamePosition::Below => SIZE - 3.0 - size / 2.0,
+            NamePosition::Above => 3.0 + size / 2.0,
+            NamePosition::Inside => self.cy + 22.0 * self.text_scale,
+        };
+        self.icon(kind, picture, y, size, color)
+    }
+
+    /// A device's icon centered on `y`: the picture if it has one, else the icon for its kind.
+    fn icon(
+        &self,
+        kind: &str,
+        picture: Option<&Picture>,
+        y: f64,
+        size: f64,
+        color: &str,
+    ) -> String {
+        let background = valid(&self.look.colors.background_color, "#000000");
+        let filled = self.look.ring_style != RingStyle::Ring;
+        let Some(picture) = picture else {
+            let scale = size / 24.0;
+            let shapes = icons::lucide(kind);
+            let outline = if filled {
+                format!(
+                    r#"<g stroke="{background}" stroke-width="{:.2}">{shapes}</g>"#,
+                    2.0 + 5.0 / scale
+                )
+            } else {
+                String::new()
+            };
+            return format!(
+                r#"<g transform="translate({CX} {y:.1}) scale({scale:.3}) translate(-12 -12)" fill="none" stroke-linecap="round" stroke-linejoin="round">{outline}<g stroke="{color}" stroke-width="2">{shapes}</g></g>"#
+            );
+        };
+
+        // HaloBattery leaves more room around its pictures than Lucide does.
+        let size = size * 1.2;
+        let (left, top) = (CX - size / 2.0, y - size / 2.0);
+        let place = format!(r#"x="{left:.1}" y="{top:.1}" width="{size:.1}" height="{size:.1}""#);
+        let url = &picture.data_url;
+        let image = match picture.kind {
+            PictureKind::Mask => format!(
+                r#"<mask id="icon"><image {place} href="{url}"/></mask><rect {place} fill="{color}" mask="url(#icon)"/>"#
+            ),
+            PictureKind::Color => format!(r#"<image {place} href="{url}"/>"#),
+            PictureKind::Pair => format!(
+                r#"<svg {place} viewBox="{} 0 1024 1024"><image width="2048" height="1024" href="{url}"/></svg>"#,
+                if is_light(background) { 0 } else { 1024 }
+            ),
+        };
+        if !filled {
+            return image;
+        }
+        format!(
+            r##"<filter id="outline"><feMorphology in="SourceAlpha" operator="dilate" radius="2.5"/><feComposite in2="SourceAlpha" operator="over" result="wide"/><feFlood flood-color="{background}"/><feComposite in2="wide" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><g filter="url(#outline)">{image}</g>"##
+        )
+    }
+
     /// Text centered on `x`. `content` must already be escaped.
     fn text(&self, x: f64, y: f64, size: f64, weight: u32, color: &str, content: &str) -> String {
         // On top of a filled area, an outline keeps text readable in any color.
@@ -471,8 +609,8 @@ impl<'a> Shape<'a> {
         )
     }
 
-    /// A lightning bolt centered on `y`; `scale` 1.0 is about 30 px tall.
-    fn bolt(&self, y: f64, scale: f64, color: &str) -> String {
+    /// A lightning bolt centered on (`x`, `y`); `scale` 1.0 is about 30 px tall.
+    fn bolt(&self, x: f64, y: f64, scale: f64, color: &str) -> String {
         let outline = if self.look.ring_style == RingStyle::Ring {
             String::new()
         } else {
@@ -483,8 +621,19 @@ impl<'a> Shape<'a> {
             )
         };
         format!(
-            r#"<path transform="translate({CX} {y:.1}) scale({scale:.3}) translate(-10 -15)" d="M12 0 L1 17 H9 L7 30 L19 12 H11 Z" fill="{color}"{outline}/>"#
+            r#"<path transform="translate({x} {y:.1}) scale({scale:.3}) translate(-10 -15)" d="M12 0 L1 17 H9 L7 30 L19 12 H11 Z" fill="{color}"{outline}/>"#
         )
+    }
+}
+
+impl Look {
+    /// The size of an icon in place of the name.
+    fn caption_icon_size(&self) -> f64 {
+        match self.name_position {
+            _ if self.icon_size > 0.0 => self.icon_size.clamp(12.0, 50.0),
+            NamePosition::Inside => 24.0,
+            _ => 28.0,
+        }
     }
 }
 
@@ -565,6 +714,7 @@ mod tests {
             level: Some(level),
             online: true,
             low_alert_at: Some(15),
+            kind: "mouse".into(),
             ..Default::default()
         }
     }
@@ -574,6 +724,7 @@ mod tests {
             &View::Device {
                 device,
                 name: Some(&device.name),
+                picture: None,
                 stale: false,
             },
             look,
@@ -611,12 +762,12 @@ mod tests {
             name_position: NamePosition::Above,
             ..Default::default()
         };
-        let above = Shape::new(&look, true);
+        let above = Shape::new(&look, Caption::Name);
         assert_eq!((above.cy, above.height), (SIZE - 57.0, 114.0));
         // Without a name, the position doesn't matter.
-        assert_eq!(Shape::new(&look, false).cy, 72.0);
+        assert_eq!(Shape::new(&look, Caption::None).cy, 72.0);
         look.ring_style = RingStyle::Ring;
-        assert_eq!(Shape::new(&look, true).cy, SIZE - 60.0);
+        assert_eq!(Shape::new(&look, Caption::Name).cy, SIZE - 60.0);
     }
 
     #[test]
@@ -682,6 +833,7 @@ mod tests {
             View::Device {
                 device,
                 name: None,
+                picture: None,
                 stale: false,
             }
         }
@@ -730,6 +882,57 @@ mod tests {
         assert!(!text(CenterText::None).contains(">42"));
         assert_eq!(time_left(59 * 60), "59m");
         assert_eq!(time_left(3 * 86400), "3d");
+    }
+
+    #[test]
+    fn icons_and_pictures() {
+        let device = Device {
+            kind: "keyboard".into(),
+            ..mouse(42)
+        };
+        let keyboard = icons::lucide("keyboard");
+        let mut look = Look::default();
+        assert!(!draw(&device, &look).contains(keyboard));
+
+        look.icon = IconPlace::Center;
+        let center = draw(&device, &look);
+        assert!(center.contains(keyboard) && center.contains(">42<tspan"));
+        assert!(center.contains(">G Pro Wireless<"));
+        look.center_text = CenterText::None;
+        assert!(!draw(&device, &look).contains(">42"));
+
+        look.icon = IconPlace::Name;
+        let place = draw(&device, &look);
+        assert!(place.contains(keyboard) && !place.contains("G Pro Wireless"));
+        // A bigger icon makes the ring smaller, like a bigger name.
+        let outer = |look: &Look| Shape::new(look, Caption::Icon).outer;
+        let automatic = outer(&look);
+        assert_eq!(automatic, 49.5);
+        look.icon_size = 40.0;
+        assert!(outer(&look) < automatic);
+        // Without the device's kind, its name says more than an icon.
+        let gone = View::DeviceGone { name: Some("Gone") };
+        assert!(svg(&gone, &look, true).contains(">Gone<"));
+
+        let picture = |kind, look: &Look| {
+            let picture = Picture {
+                kind,
+                data_url: "data:image/png;base64,AAAA".into(),
+            };
+            let view = View::Device {
+                device: &device,
+                name: None,
+                picture: Some(&picture),
+                stale: false,
+            };
+            svg(&view, look, true)
+        };
+        let mask = picture(PictureKind::Mask, &look);
+        assert!(mask.contains("base64,AAAA") && !mask.contains(keyboard));
+        assert!(mask.contains(r##"fill="#d1d1d6" mask="url(#icon)""##));
+        assert!(picture(PictureKind::Pair, &look).contains(r#"viewBox="1024 0"#));
+        look.colors.background_color = "#f2f2f7".into();
+        assert!(picture(PictureKind::Pair, &look).contains(r#"viewBox="0 0 1024"#));
     }
 
     /// Writes sample button images to `target/previews` for a visual check:
@@ -927,6 +1130,45 @@ mod tests {
                 },
             ),
             (
+                "icon",
+                Look {
+                    icon: IconPlace::Center,
+                    ..level.clone()
+                },
+            ),
+            (
+                "icon-only",
+                Look {
+                    icon: IconPlace::Center,
+                    center_text: CenterText::None,
+                    ..level.clone()
+                },
+            ),
+            (
+                "icon-above",
+                Look {
+                    icon: IconPlace::Name,
+                    name_position: NamePosition::Above,
+                    ..level.clone()
+                },
+            ),
+            (
+                "icon-inside",
+                Look {
+                    icon: IconPlace::Name,
+                    name_position: NamePosition::Inside,
+                    ..level.clone()
+                },
+            ),
+            (
+                "icon-name-inside",
+                Look {
+                    icon: IconPlace::Center,
+                    name_position: NamePosition::Inside,
+                    ..level.clone()
+                },
+            ),
+            (
                 "steps",
                 Look {
                     colors: steps.clone(),
@@ -962,6 +1204,7 @@ mod tests {
             let view = |name| View::Device {
                 device,
                 name,
+                picture: None,
                 stale: false,
             };
             write(file, view(Some(&device.name)), &look);
@@ -977,6 +1220,7 @@ mod tests {
             let view = View::Device {
                 device: &device,
                 name: None,
+                picture: None,
                 stale: false,
             };
             write(&format!("{style}-no-name"), view, look);
@@ -987,6 +1231,42 @@ mod tests {
                 },
                 look,
             );
+        }
+        // One of each icon, in both places.
+        let kinds = [
+            "mouse",
+            "headset",
+            "keyboard",
+            "gamepad",
+            "microphone",
+            "speaker",
+            "webcam",
+            "phone",
+            "watch",
+            "health",
+            "smart_home",
+            "display",
+            "tracker",
+            "bluetooth",
+        ];
+        for kind in kinds {
+            let device = Device {
+                kind: kind.into(),
+                ..mouse(76)
+            };
+            for (place, icon) in [("center", IconPlace::Center), ("name", IconPlace::Name)] {
+                let look = Look {
+                    icon,
+                    ..level.clone()
+                };
+                let view = View::Device {
+                    device: &device,
+                    name: Some(&device.name),
+                    picture: None,
+                    stale: false,
+                };
+                write(&format!("icon-{place}-{kind}"), view, &look);
+            }
         }
         let message = View::Message {
             line1: "Status file",

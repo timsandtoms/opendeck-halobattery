@@ -6,6 +6,7 @@
 //! file that HaloBattery writes. HaloBattery does all the device detection;
 //! this plugin only displays what it reports.
 
+mod icons;
 mod look;
 mod pick;
 mod render;
@@ -21,7 +22,8 @@ use openaction::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-use look::{Colors, Look};
+use icons::PickedIcons;
+use look::{Colors, IconPlace, Look};
 use pick::{DeviceMode, DeviceRef, Entry, Press, Show, Shown};
 use render::View;
 use status::{Reading, StatusFile};
@@ -271,6 +273,7 @@ fn message<'a>(line1: &'a str, line2: &'a str) -> View<'a> {
 /// What a button shows now, and how it looks.
 fn view_for<'a>(
     reading: &'a Reading,
+    icons: Option<&'a PickedIcons>,
     settings: &'a ButtonSettings,
     pressed: bool,
     shown: &mut Option<Shown>,
@@ -323,14 +326,15 @@ fn view_for<'a>(
         entries.swap_remove(index)
     };
 
-    let name = settings
-        .show_name
-        .then(|| display_name(settings, file, &entry));
+    // An icon in place of the name still needs the name, for a device that isn't reported.
+    let has_name = settings.show_name || settings.look.icon == IconPlace::Name;
+    let name = has_name.then(|| display_name(settings, file, &entry));
     let look = look_for(settings, file, &entry);
     let view = match entry.device {
         Some(device) => View::Device {
             device,
             name,
+            picture: icons.and_then(|icons| icons.get(&device.key)),
             stale: file
                 .age_seconds()
                 .is_some_and(|age| age > STALE_AFTER_SECONDS),
@@ -353,6 +357,8 @@ fn flash_phase(elapsed: f64, seconds: f64) -> (bool, Duration) {
 /// Re-reads the status file when it changes and updates every visible button.
 async fn refresh_loop() {
     let mut cache: HashMap<PathBuf, Cached> = HashMap::new();
+    // The icons picked in HaloBattery, by status file, for buttons that show an icon.
+    let mut icons: HashMap<PathBuf, PickedIcons> = HashMap::new();
     // Kept while a button is off screen, so it still shows the same device when you come back.
     let mut shown: HashMap<String, Option<Shown>> = HashMap::new();
     let started = Instant::now();
@@ -373,6 +379,20 @@ async fn refresh_loop() {
             .map(|(_, s)| status::resolve_path(&s.status_path))
             .collect();
         cache.retain(|p, _| paths.contains(p));
+
+        let with_icons: HashSet<&PathBuf> = buttons
+            .iter()
+            .zip(&paths)
+            .filter(|((_, s), _)| s.look.icon != IconPlace::None)
+            .map(|(_, path)| path)
+            .collect();
+        icons.retain(|p, _| with_icons.contains(p));
+        for path in with_icons {
+            // HaloBattery keeps them in the same folder.
+            if let Some(folder) = path.parent() {
+                icons.entry(path.clone()).or_default().update(folder);
+            }
+        }
 
         for ((id, settings), path) in buttons.iter().zip(paths.iter()) {
             let modified = status::modified(path);
@@ -397,6 +417,7 @@ async fn refresh_loop() {
             }
             let (view, look) = view_for(
                 &cache[path].reading,
+                icons.get(path),
                 settings,
                 pressed.contains(id),
                 shown.entry(id.clone()).or_default(),
@@ -491,7 +512,8 @@ mod tests {
                 "deviceColors":[{"key":"a","name":"A","colors":{"color":"#000009"}}],
                "ringStyle":"outward","ringWidth":14,
                 "startAngle":225,"endAngle":135,"counterclockwise":true,"centerText":"number",
-                "numberSize":40,"nameSize":20,"namePosition":"inside"}"##,
+                "numberSize":40,"nameSize":20,"namePosition":"inside",
+                "icon":"center","iconSize":30}"##,
         )
         .unwrap();
         let expected = ButtonSettings {
@@ -551,6 +573,8 @@ mod tests {
                 name_size: 20.0,
                 name_position: look::NamePosition::Inside,
                 name_overlap: true,
+                icon: IconPlace::Center,
+                icon_size: 30.0,
             },
             ..Default::default()
         };
@@ -558,7 +582,7 @@ mod tests {
     }
 
     fn view<'a>(reading: &'a Reading, settings: &'a ButtonSettings) -> View<'a> {
-        view_for(reading, settings, false, &mut None, Instant::now()).0
+        view_for(reading, None, settings, false, &mut None, Instant::now()).0
     }
 
     #[test]
@@ -626,7 +650,7 @@ mod tests {
             ..Default::default()
         }];
         let color = |settings: &ButtonSettings| {
-            let (_, look) = view_for(&reading, settings, false, &mut None, Instant::now());
+            let (_, look) = view_for(&reading, None, settings, false, &mut None, Instant::now());
             look.colors.color.clone()
         };
         assert_eq!(color(&all), "#123456");
@@ -636,6 +660,8 @@ mod tests {
 
         all.show_name = false;
         assert_eq!(name_of(&all), None);
+        all.look.icon = IconPlace::Name;
+        assert_eq!(name_of(&all).unwrap(), "Mouse");
         all.device_mode = DeviceMode::Several;
         assert!(matches!(
             view(&reading, &all),

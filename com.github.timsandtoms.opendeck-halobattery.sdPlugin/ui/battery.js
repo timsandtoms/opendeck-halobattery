@@ -54,6 +54,8 @@ const DEFAULTS = {
   nameSize: 0,
   namePosition: 'below',
   nameOverlap: false,
+  icon: 'none',
+  iconSize: 0,
 };
 
 // What a saved preset, and a device with its own colors, holds.
@@ -146,6 +148,8 @@ function group(label, options) {
 // ---- Showing the settings ----
 
 function showSettings() {
+  // There is less room in place of the name.
+  $('icon-size').max = get('icon') === 'name' ? 50 : 80;
   for (const control of controls) {
     const value = get(control.dataset.setting);
     if (control.type === 'checkbox') control.checked = value;
@@ -169,7 +173,14 @@ function showSettings() {
   $('seconds-row').hidden = !(show === 'cycle' || (follows && press !== 'refresh'));
   $('seconds-label').textContent = follows ? 'Seconds before going back after a press' : 'Seconds for each device';
   $('time-hint').hidden = show !== 'soonest' && press !== 'soonest';
-  $('name-options').hidden = !get('showName');
+  const icon = get('icon');
+  $('icon-size-row').hidden = icon === 'none';
+  $('icon-center-hint').hidden = icon !== 'center';
+  $('icon-name-hint').hidden = icon !== 'name';
+  // An icon in place of the name uses the name's position.
+  $('show-name').hidden = icon === 'name';
+  $('name-options').hidden = !get('showName') && icon !== 'name';
+  for (const part of document.querySelectorAll('[data-name-size]')) part.hidden = icon === 'name';
   for (const part of document.querySelectorAll('[data-mode]')) part.hidden = part.dataset.mode !== get('colorMode');
   const style = get('ringStyle');
   const toEdges = style === 'outward' || style === 'both';

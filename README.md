@@ -6,12 +6,15 @@ Show the battery level of your mouse, keyboard, headset or controller on an [Ope
 
 ![Example looks: a color gradient, a gauge, filled to the edges, filled to the center, filled both ways behind the name, colors in steps, and a light background](docs/looks.png)
 
+![Example icons: a mouse and headphones in the center, a mouse without the percentage, a keyboard and a phone in place of the name, a charging mouse, and a microphone](docs/icons.png)
+
 ## Features
 
 - **One device or many**: pick any device HaloBattery reports and the button shows its level as a ring and a percentage. Or put several on one button: it can take turns, switch when you press it, or show the device with the lowest percentage or the least time left.
 - **Your colors**: one color, or as many as you like that change with the battery level, blended or in steps. Make the ring flash when the battery is low, and give each device its own colors. Choose from 18 presets, from traffic lights to thermal camera palettes, or save your own.
 - **Your layout**: a ring, a gauge or a half circle, starting and ending where you like, or filled out to the edges, in to the center, or both. Show the percentage with or without the %, or the estimated time left.
 - **Your names**: rename devices on the button, put the name above, below or inside the ring, and choose the text size. Long names shrink to fit.
+- **Device icons**: show a mouse, keyboard, headphones, controller or other icon in the center or in place of the name. It follows the pictogram you chose in HaloBattery, including one from its online icon search.
 - **Warnings at a glance**: unless you choose other colors, amber when the battery is getting low, red at HaloBattery's low-battery alert level, green with a bolt while charging.
 - **Asleep and offline states**: a sleeping device is dimmed with a "z" and keeps its last level; an offline one shows `--`.
 - **Live updates**: the button changes within a second of HaloBattery taking a new reading. Press it to re-read straight away.
@@ -34,7 +37,7 @@ The program in the zip isn't code-signed, so Windows or your antivirus may ask a
 
 1. In HaloBattery, open **Settings → Advanced** and turn on **Status file for other apps**. HaloBattery then saves its readings where this plugin can read them.
 2. Drag **HaloBattery → Device Battery** onto a button.
-3. Pick the device in the button's panel, or choose **Several devices** to put more than one on the same button. Text, colors and the ring have their own sections below that.
+3. Pick the device in the button's panel, or choose **Several devices** to put more than one on the same button. Text, the icon, colors and the ring have their own sections below that.
 
 ## Tidying the system tray
 
@@ -44,7 +47,7 @@ Don't use HaloBattery's own **Hide** option for a device you want on your deck: 
 
 ## Privacy
 
-The plugin only reads HaloBattery's status file on your computer. It never goes online and never talks to your devices itself.
+The plugin only reads HaloBattery's files on your computer: its status file and, for buttons with a device icon, which icons you picked in HaloBattery and their pictures. It never goes online and never talks to your devices itself.
 
 ## Troubleshooting
 
@@ -64,4 +67,4 @@ Open an [issue](https://github.com/timsandtoms/opendeck-halobattery/issues). For
 
 [MIT](https://github.com/timsandtoms/opendeck-halobattery/blob/main/LICENSE)
 
-Not affiliated with or endorsed by the HaloBattery project. This plugin contains none of HaloBattery's code or artwork; it only reads the status file HaloBattery publishes. The program contains open-source Rust libraries, whose licenses are in [THIRD-PARTY-LICENSES.txt](https://github.com/timsandtoms/opendeck-halobattery/blob/main/com.github.timsandtoms.opendeck-halobattery.sdPlugin/THIRD-PARTY-LICENSES.txt).
+Not affiliated with or endorsed by the HaloBattery project. This plugin contains none of HaloBattery's code or artwork; it only reads the files HaloBattery saves on your computer. The device icons are from [Lucide](https://lucide.dev). The licenses of Lucide and of the open-source Rust libraries in the program are in [THIRD-PARTY-LICENSES.txt](https://github.com/timsandtoms/opendeck-halobattery/blob/main/com.github.timsandtoms.opendeck-halobattery.sdPlugin/THIRD-PARTY-LICENSES.txt).

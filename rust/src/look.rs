@@ -53,6 +53,17 @@ pub enum NamePosition {
     Inside,
 }
 
+/// Where a picture of the kind of device goes.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum IconPlace {
+    None,
+    /// In the center, with the center text below it.
+    Center,
+    /// Where the name would be, instead of the name.
+    Name,
+}
+
 /// One color in `Level` mode. It applies from `at` percent down to the next lower level.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
@@ -141,6 +152,9 @@ pub struct Look {
     pub name_position: NamePosition,
     /// In the styles that reach the edges, also fill the space behind a name above or below the ring.
     pub name_overlap: bool,
+    pub icon: IconPlace,
+    /// In pixels on a 144 pixel key; 0 picks one that fits.
+    pub icon_size: f64,
 }
 
 impl Default for Look {
@@ -157,6 +171,8 @@ impl Default for Look {
             name_size: 0.0,
             name_position: NamePosition::Below,
             name_overlap: false,
+            icon: IconPlace::None,
+            icon_size: 0.0,
         }
     }
 }
@@ -238,6 +254,12 @@ pub fn valid<'a>(color: &'a str, fallback: &'a str) -> &'a str {
     } else {
         fallback
     }
+}
+
+/// Whether dark text is easier to read on a color than light text.
+pub fn is_light(color: &str) -> bool {
+    let [r, g, b] = rgb(color).unwrap_or(DAMAGED);
+    0.299 * r + 0.587 * g + 0.114 * b > 150.0
 }
 
 fn rgb(color: &str) -> Option<[f64; 3]> {

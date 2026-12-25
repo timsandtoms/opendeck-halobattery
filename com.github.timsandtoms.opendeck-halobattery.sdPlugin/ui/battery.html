@@ -88,7 +88,7 @@
       </div>
     </div>
 
-    <label class="check gap"><input type="checkbox" data-setting="showName"> <span>Show the device&#8217;s name</span></label>
+    <label class="check gap" id="show-name"><input type="checkbox" data-setting="showName"> <span>Show the device&#8217;s name</span></label>
     <div id="name-options" class="fields gap">
       <div>
         <label for="name-position">Name position</label>
@@ -105,14 +105,38 @@
           <option value="fill">Fill it too, with the name on top</option>
         </select>
       </div>
-      <div class="line wide">
+      <div class="line wide" data-name-size>
         <label for="name-size">Name size</label>
         <label class="check inline"><input type="checkbox" data-auto="nameSize"> <span>Automatic</span></label>
         <input type="range" id="name-size" data-setting="nameSize" min="8" max="36" data-start="18">
         <output data-for="nameSize"></output>
       </div>
-      <p class="hint wide">Automatic makes long names smaller before cutting them off.</p>
+      <p class="hint wide" data-name-size>Automatic makes long names smaller before cutting them off.</p>
     </div>
+  </details>
+
+  <details class="block">
+    <summary>Icon</summary>
+    <div class="fields">
+      <div>
+        <label for="icon">Device icon</label>
+        <select id="icon" data-setting="icon">
+          <option value="none">None</option>
+          <option value="center">In the center, above the text</option>
+          <option value="name">In place of the name</option>
+        </select>
+      </div>
+      <div class="line wide" id="icon-size-row">
+        <label for="icon-size">Icon size</label>
+        <label class="check inline"><input type="checkbox" data-auto="iconSize"> <span>Automatic</span></label>
+        <input type="range" id="icon-size" data-setting="iconSize" min="12" max="80" data-start="32">
+        <output data-for="iconSize"></output>
+      </div>
+    </div>
+    <p class="hint">Follows the pictogram chosen for the device in HaloBattery, or the icon picked there with
+      <strong>Custom icon (Iconify)</strong>.</p>
+    <p class="hint" id="icon-center-hint">For only the icon, set <strong>In the center</strong> to <strong>Nothing</strong> under Text.</p>
+    <p class="hint" id="icon-name-hint">To move the icon, change <strong>Name position</strong> under Text.</p>
   </details>
 
   <details class="block">

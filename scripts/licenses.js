@@ -2,7 +2,8 @@
 'use strict';
 /*
  * Write THIRD-PARTY-LICENSES.txt, the licenses of the Rust libraries that are compiled into the
- * plugin's program. It goes into the plugin zip, because those licenses ask for it.
+ * plugin's program, and of the Lucide icons in it. It goes into the plugin zip, because those licenses
+ * ask for it.
  *
  *   node scripts/licenses.js           write the file; run this after changing a library or its version
  *   node scripts/licenses.js --check   only check that it lists the libraries in rust/Cargo.lock
@@ -32,13 +33,19 @@ while (queue.length) {
 used.delete(metadata.resolve.root);
 const libraries = metadata.packages.filter((p) => used.has(p.id))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+const lucide = fs.readFileSync(path.join(root, 'rust', 'icons', 'LICENSE'), 'utf8').replace(/\r\n/g, '\n').trim();
 const title = (p) => p.name + ' ' + p.version;
 
 if (process.argv[2] === '--check') {
-  const lines = new Set(fs.readFileSync(output, 'utf8').split(/\r?\n/));
+  const current = fs.readFileSync(output, 'utf8').replace(/\r\n/g, '\n');
+  const lines = new Set(current.split('\n'));
   const missing = libraries.filter((p) => !lines.has('  ' + title(p)));
   if (missing.length) {
     console.error('Not in ' + path.basename(output) + ': ' + missing.map(title).join(', ') + '\nRun: node scripts/licenses.js');
+    process.exit(1);
+  }
+  if (!current.includes(lucide)) {
+    console.error('The license in rust/icons is not in ' + path.basename(output) + '.\nRun: node scripts/licenses.js');
     process.exit(1);
   }
   console.log(path.basename(output) + ' lists all ' + libraries.length + ' libraries.');
@@ -63,10 +70,11 @@ for (const p of libraries) {
 }
 
 const rule = '-'.repeat(80);
+texts.set(lucide, ['Lucide icons (https://lucide.dev), the device icons']);
 const parts = [...texts].map(([text, names]) => rule + '\n' + names.map((n) => '  ' + n).join('\n') + '\n' + rule + '\n\n' + text + '\n');
-fs.writeFileSync(output, `The program in this plugin is written in Rust. It contains the libraries below, and Rust's own
+fs.writeFileSync(output, `The program in this plugin is written in Rust. It contains the libraries and icons below, and Rust's own
 standard library (https://www.rust-lang.org, Copyright (c) The Rust Project Contributors), which is
 available under the same MIT license terms or the Apache License 2.0.
 
 ${parts.join('\n')}`);
-console.log('Wrote ' + path.relative(root, output) + ': ' + libraries.length + ' libraries, ' + texts.size + ' license texts.');
+console.log('Wrote ' + path.relative(root, output) + ': ' + libraries.length + ' libraries, ' + texts.size + ' license texts, with the one for the icons.');
