@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "SDKVersion": 2,
   "Name": "OpenDeck HaloBattery",
-  "Version": "1.0.0",
+  "Version": "1.1.0",
   "Author": "timsandtoms",
   "Description": "Show the battery level of your mouse, keyboard, headset or controller on a button, using the readings from HaloBattery.",
   "Category": "HaloBattery",
